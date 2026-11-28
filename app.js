@@ -1191,6 +1191,11 @@ function renderVisualCompactNestCard(p, conflictsByRing = {}) {
           <button type="button" class="nest-mini-action-btn gold" onclick="registerChickFromActivePair('${p.id}')" title="Bu Yuvadan Yavruya Bilezik Tak & Kaydet">
             🐣 Yavru Kaydet
           </button>
+          ${(dyn.phaseType === 'CHICK_WEANING' || dyn.phaseType === 'CHICK_YOUNG_LOFT' || dyn.phaseType === 'CHICK_FEATHERING') ? `
+            <button type="button" class="nest-mini-action-btn" style="background:#ecfdf5; border-color:#6ee7b7; color:#047857; font-weight:900;" onclick="weanChicksAndResetNest('${p.id}')" title="Yavruları Yeme Düşür (Yavru Kümesine Ayır) ve Yuvayı Sonraki Ağıza Hazırla">
+              🕊️ Yeme Düşür
+            </button>
+          ` : ''}
           <button type="button" class="dash-check-btn" style="width:22px; height:22px; font-size:10px; color:#dc2626; border-color:#fecaca;" onclick="deleteHomeItem('pairs', '${p.id}'); if(typeof AvigenUxManager!=='undefined') AvigenUxManager.renderBreedingPlanPairsList();" title="Yuvayı Sil">✕</button>
         </div>
       </div>
@@ -1676,6 +1681,21 @@ function renderHomeMorningBriefingCard() {
   const hasUpcomingRace = calendarTasks.find(t => t.sourceType === 'race_upcoming' || /yarış|etap|antre|salım|derby|final/i.test(`${t.title} ${t.subtitle}`));
   const topCalendarRequirement = calendarTasks[0] || null;
 
+  // 1B. Bakıcının Sabah Acil Yuva & Revir Kontrolleri (7. Gün Bilezik, 5-8. Gün Döllülük, 17-18. Gün Çıkış, 24+ Gün Yeme Düşürme, Revirdeki Kuşlar)
+  const ringTodayNests = [];
+  const hatchSoonNests = [];
+  const candlingNests = [];
+  const weanTodayNests = [];
+  (activePairsList || []).forEach(p => {
+    const dyn = computeDynamicBreedingStage(p.eventType || 'hatch', p.eventDate);
+    if (!dyn) return;
+    if (dyn.phaseType === 'CHICK_RING_NOW') ringTodayNests.push(p);
+    else if (dyn.phaseType === 'CHICK_WEANING' || dyn.phaseType === 'CHICK_YOUNG_LOFT') weanTodayNests.push(p);
+    else if (dyn.phaseType === 'INCUBATION' && dyn.incubationDay >= 16) hatchSoonNests.push(p);
+    else if (dyn.phaseType === 'INCUBATION' && dyn.incubationDay >= 5 && dyn.incubationDay <= 8) candlingNests.push(p);
+  });
+  const revirBirds = collectUniqueLoftBirds().filter(b => b.birdStatus === 'RESTING');
+
   // 2. Otomatik Mevsim, Kümes ve Takvim Durumu Tespiti
   let effectiveMode = homeFeedBriefingMode;
   if (effectiveMode === 'AUTO') {
@@ -1805,23 +1825,51 @@ function renderHomeMorningBriefingCard() {
     calendarDayRequirementNote = `📌 <strong>${dayName} Kümes Takvimi Gerekliliği:</strong> ${calendarDayRequirementNote}`;
   }
 
+  const keeperChips = [];
+  if (ringTodayNests.length) {
+    keeperChips.push(`<span class="gene-badge gene-red" style="font-size:8px; padding:2px 6px; cursor:pointer;" onclick="event.stopPropagation(); switchHomeSubPanel('pairs'); scrollHomeSubPanelIntoViewSmooth();" title="Bugün bilezik takılacak yuvaları gör">💍 ${ringTodayNests.length} Bilezik Günü</span>`);
+  }
+  if (weanTodayNests.length) {
+    keeperChips.push(`<span class="gene-badge gene-green" style="font-size:8px; padding:2px 6px; cursor:pointer;" onclick="event.stopPropagation(); switchHomeSubPanel('pairs'); scrollHomeSubPanelIntoViewSmooth();" title="24-28. günü dolan, yeme düşürülecek yuvaları gör">🐣 ${weanTodayNests.length} Yeme Düşme</span>`);
+  }
+  if (hatchSoonNests.length) {
+    keeperChips.push(`<span class="gene-badge gene-blue" style="font-size:8px; padding:2px 6px; cursor:pointer;" onclick="event.stopPropagation(); switchHomeSubPanel('pairs'); scrollHomeSubPanelIntoViewSmooth();" title="16-18. gün çıkış bekleyen yuvalar">🥚 ${hatchSoonNests.length} Çıkışta</span>`);
+  } else if (candlingNests.length) {
+    keeperChips.push(`<span class="gene-badge gene-gold" style="font-size:8px; padding:2px 6px; cursor:pointer;" onclick="event.stopPropagation(); switchHomeSubPanel('pairs'); scrollHomeSubPanelIntoViewSmooth();" title="5-8. gün fenerle döllülük kontrolü yapılacak yuvalar">🔦 ${candlingNests.length} Işık Kontrol</span>`);
+  }
+  if (revirBirds.length) {
+    keeperChips.push(`<span class="gene-badge gene-gold" style="font-size:8px; padding:2px 6px; cursor:pointer;" onclick="event.stopPropagation(); openLoftWithFilter('RESTING');" title="Revirde / tedavide olan kuşları gör">🏥 ${revirBirds.length} Revir</span>`);
+  }
+  if (!keeperChips.length) {
+    keeperChips.push(`<span class="gene-badge gene-green" style="font-size:8px; padding:2px 6px;">${phaseBadge}</span>`);
+  }
+
   box.style.display = 'block';
   box.innerHTML = `
-    <div class="ios-card" style="padding:8px 10px; border-left:4px solid #059669; background:linear-gradient(135deg, var(--ios-card) 0%, rgba(16,185,129,0.06) 100%);">
+    <div class="ios-card" style="padding:7px 10px; border-left:4px solid #059669; background:linear-gradient(135deg, var(--ios-card) 0%, rgba(16,185,129,0.06) 100%);">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px; cursor:pointer;" onclick="toggleHomeMorningBriefing()">
         <div style="display:flex; align-items:center; gap:5px; min-width:0; flex:1;">
-          <span style="font-size:13px;">📅🌾</span>
-          <span style="font-size:10.5px; font-weight:900; color:var(--ios-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${phaseTitle}</span>
+          <span style="font-size:13px;">🧹💧</span>
+          <span style="font-size:10.3px; font-weight:900; color:var(--ios-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Sabah Bakıcı Özeti • ${phaseBadge}</span>
         </div>
-        <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
-          <span class="gene-badge gene-green" style="font-size:8px; padding:2px 6px;">${phaseBadge}</span>
-          <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.8px; font-weight:900;">
+        <div style="display:flex; align-items:center; gap:4px; flex-shrink:0; flex-wrap:wrap;">
+          ${keeperChips.slice(0, 2).join('')}
+          <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.6px; font-weight:900;">
             ${isHomeMorningBriefingExpanded ? '▴ Gizle' : '▾ Yem & Suluk'}
           </button>
         </div>
       </div>
 
       ${isHomeMorningBriefingExpanded ? `
+        ${(ringTodayNests.length || weanTodayNests.length || hatchSoonNests.length || candlingNests.length || revirBirds.length) ? `
+          <div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; padding:5px 7px; background:var(--ios-card-alt); border:1px solid var(--ios-border); border-radius:8px; font-size:9.3px;">
+            <strong style="color:#0f172a;">🔔 Bugün Bakıcı Kontrolü:</strong>
+            ${ringTodayNests.map(p => `<span style="color:#dc2626; font-weight:800; cursor:pointer;" onclick="registerChickFromActivePair('${p.id}')">💍 ${escapeHtml(p.nest)} (Bilezik Tak)</span>`).join(' • ')}
+            ${weanTodayNests.map(p => `<span style="color:#059669; font-weight:800; cursor:pointer;" onclick="weanChicksAndResetNest('${p.id}')">🐣 ${escapeHtml(p.nest)} (Yeme Düşür)</span>`).join(' • ')}
+            ${candlingNests.map(p => `<span style="color:#b45309; font-weight:800; cursor:pointer;" onclick="openHomeItemModal('${p.id}', 'pairs')">🔦 ${escapeHtml(p.nest)} (Döllülük Kontrol)</span>`).join(' • ')}
+            ${revirBirds.length ? `<span style="color:#d97706; font-weight:800; cursor:pointer;" onclick="openLoftWithFilter('RESTING')">🏥 ${revirBirds.length} Kuş Revirde/Dinlenmede</span>` : ''}
+          </div>
+        ` : ''}
         <!-- HAFTANIN GÜNLERİ (TAKVİM GÜNÜ SEÇİCİ) -->
         <div style="display:flex; gap:3px; overflow-x:auto; padding-bottom:4px; margin-top:7px; margin-bottom:5px;">
           <button type="button" class="ios-btn ${homeFeedCalendarDayOverride === 'TODAY' ? 'ios-btn-green' : 'ios-btn-outline'}" style="padding:3px 6px; font-size:8.4px; font-weight:900; flex-shrink:0;" onclick="setHomeFeedCalendarDay('TODAY')">📅 Bugün (${dayShort[todayDayNum]})</button>
@@ -2663,11 +2711,16 @@ function openHomeItemModal(itemId = '', forcedType = '') {
           </select>
         </div>
       </div>
-      <!-- 1-DOKUNUŞ YENİ AĞIZ BAŞLATMA (TARİHİ BUGÜNE SIFIRLA) BUTONU -->
-      <div style="display:flex; gap:6px; align-items:center;">
-        <button type="button" onclick="startNextClutchInPairModal()" style="width:100%; background:#eff6ff; border:1px solid #93c5fd; color:#1d4ed8; font-size:11px; font-weight:800; padding:8px 10px; border-radius:9px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-          🔄 Yeni Ağız Başlat (Tarihi Bugüne Sıfırla &amp; Sonraki Ağıza Geç)
+      <!-- 1-DOKUNUŞ YENİ AĞIZ BAŞLATMA & YEME DÜŞÜRME BUTONLARI -->
+      <div style="display:grid; grid-template-columns:${itemId ? '1fr 1fr' : '1fr'}; gap:6px; align-items:center;">
+        <button type="button" onclick="startNextClutchInPairModal()" style="width:100%; background:#eff6ff; border:1px solid #93c5fd; color:#1d4ed8; font-size:10.5px; font-weight:800; padding:8px 8px; border-radius:9px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
+          🔄 Yeni Ağız Başlat (Bugün)
         </button>
+        ${itemId ? `
+          <button type="button" onclick="closeHomeItemModal(); weanChicksAndResetNest('${itemId}');" style="width:100%; background:#ecfdf5; border:1px solid #6ee7b7; color:#047857; font-size:10.5px; font-weight:800; padding:8px 8px; border-radius:9px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:4px;">
+            🐣 Yavruları Yeme Düşür (Ayır)
+          </button>
+        ` : ''}
       </div>
       <!-- EŞZAMANLI YUVA ÇAKIŞMA UYARI KUTUSU & CANLI KULUÇKA ÖZETİ -->
       <div id="hmPairConflictBanner"></div>
@@ -2777,6 +2830,18 @@ function openHomeItemModal(itemId = '', forcedType = '') {
       <label style="font-size:11px; font-weight:700; color:#581c87; display:flex; align-items:center; gap:6px; cursor:pointer;">
         <input type="checkbox" id="hmDosSyncPedigree" checked /> Bu sicil kaydını güvercinin Pedigre kutusuna ve GENESIS AI puanına da işle
       </label>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; background:#eff6ff; border:1px solid #93c5fd; padding:6px 8px; border-radius:8px; font-size:10.5px;">
+        <label style="font-weight:800; color:#1d4ed8; display:flex; align-items:center; gap:5px; cursor:pointer;">
+          <input type="checkbox" id="hmDosAutoFollowup" /> 🔔 Sonraki Aşı / Kür Tekrar Hatırlatması Kur:
+        </label>
+        <select id="hmDosFollowupDays" class="ios-select" style="width:auto; padding:3px 6px; font-size:10px; font-weight:800;">
+          <option value="7">7 Gün Sonra (Probiyotik / Kontrol)</option>
+          <option value="14">14 Gün Sonra (2. Doz / Rapel)</option>
+          <option value="30">30 Gün Sonra (Aylık Kür)</option>
+          <option value="180">6 Ay Sonra (Sezon Öncesi Aşı)</option>
+          <option value="365" selected>1 Yıl Sonra (Yıllık Aşı Tekrarı)</option>
+        </select>
+      </div>
     `;
   }
 
@@ -3023,6 +3088,26 @@ function saveHomeItemFromModal() {
             }
           }
         });
+      });
+    }
+
+    // Eğer "Sonraki Aşı / Kür Tekrar Hatırlatması Kur" seçiliyse otomatik takvim görevi ekle
+    const autoFollow = document.getElementById('hmDosAutoFollowup')?.checked;
+    const followDays = parseInt(document.getElementById('hmDosFollowupDays')?.value || '365', 10);
+    if (autoFollow && followDays > 0) {
+      const baseDt = dateVal ? new Date(dateVal) : new Date();
+      baseDt.setDate(baseDt.getDate() + followDays);
+      const nextIso = baseDt.toISOString().slice(0, 10);
+      const dynRem = computeDynamicBreedingStage('vaccine', nextIso);
+      remindersList.unshift({
+        id: 'rem_follow_' + Date.now(),
+        icon: '💉',
+        eventType: 'vaccine',
+        eventDate: nextIso,
+        title: `Tekrar: ${titleVal}`,
+        detail: `${isBulkTarget ? bulkGroupNames[ringVal] : ringVal} (${followDays} gün sonraki planlı tekrar)`,
+        badge: dynRem ? dynRem.badge : 'Planlı',
+        badgeColor: dynRem ? dynRem.badgeColor : 'gene-gold'
       });
     }
   }
@@ -3458,6 +3543,8 @@ function collectUniqueLoftBirds() {
         pubicBone: b.pubicBone || '',
         wingFeather: b.wingFeather || '',
         transferInfo: b.transferInfo || existing?.transferInfo || '',
+        loftSection: b.loftSection || existing?.loftSection || '',
+        perchNo: b.perchNo || existing?.perchNo || '',
         isActiveLoftBird: isActiveLoftBird || Boolean(existing?.isActiveLoftBird),
         sireRing: sireBox?.ring || existing?.sireRing || '',
         damRing: damBox?.ring || existing?.damRing || '',
@@ -3640,7 +3727,7 @@ function renderLoftBirdsDirectory() {
     `Yarışçı (${cntRacer})`,
     `Yavru (${cntYoung})`,
     `🏆 Büyük Yarış (${cntGrandPrize})`,
-    `🟠 Dinlenmede (${cntResting})`,
+    `🏥 Revir/Dinlenme (${cntResting})`,
     `🔴 Kayıp/Satıldı (${cntLostSold})`,
     `📜 Soy Arşivi (${cntArchive})`
   ];
@@ -3655,7 +3742,7 @@ function renderLoftBirdsDirectory() {
 
   const matchesQuery = (b) => {
     if (!query) return true;
-    const rawHay = `${b.ring} ${b.name} ${b.color} ${b.notes} ${b.sireRing} ${b.damRing}`.toLowerCase();
+    const rawHay = `${b.ring} ${b.name} ${b.color} ${b.notes} ${b.sireRing} ${b.damRing} ${b.loftSection || ''} ${b.perchNo || ''} ${b.transferInfo || ''}`.toLowerCase();
     const cleanHay = rawHay.replace(/[-\s./]+/g, '');
     return rawHay.includes(query) || (cleanQuery.length >= 2 && cleanHay.includes(cleanQuery));
   };
@@ -3798,12 +3885,15 @@ function renderLoftBirdsDirectory() {
     const roleLabel = b.roleCategory === 'RACER' ? 'Yarışçı' : (b.roleCategory === 'YOUNG' ? 'Yavru' : 'Damızlık');
     const roleClass = b.roleCategory === 'RACER' ? 'gene-green' : (b.roleCategory === 'YOUNG' ? 'gene-purple' : 'gene-gold');
     const statusBadgeHtml = b.birdStatus === 'RESTING'
-      ? `<span class="gene-badge gene-gold" style="font-size:7.8px; padding:1px 5px;">🟠 Dinlenmede</span>`
+      ? `<span class="gene-badge gene-gold" style="font-size:7.8px; padding:1px 5px;">🏥 Revir/Dinlenme</span>`
       : (b.birdStatus === 'LOST'
         ? `<span class="gene-badge gene-red" style="font-size:7.8px; padding:1px 5px;">🔴 Yarışta Kayıp</span>`
         : (b.birdStatus === 'SOLD'
           ? `<span class="gene-badge gene-blue" style="font-size:7.8px; padding:1px 5px;">💸 Satıldı</span>`
           : ''));
+    const perchBadgeHtml = (b.loftSection || b.perchNo)
+      ? `<span class="gene-badge gene-blue" style="font-size:7.6px; padding:1px 5px;" title="Bulunduğu Kümes Bölümü / Tünek Gözü">🏠 ${escapeHtml([b.loftSection, b.perchNo].filter(Boolean).join(' • '))}</span>`
+      : '';
     const offspringBadgeHtml = b.offspringCount > 0
       ? `<span class="gene-badge gene-purple" style="font-size:7.8px; padding:1px 5px;" title="Kümeste kayıtlı ${b.offspringCount} adet yavrusu bulunuyor">🐣 ${b.offspringCount} Yavru</span>`
       : '';
@@ -3834,6 +3924,7 @@ function renderLoftBirdsDirectory() {
               <span class="bird-dir-ring">${b.flag} ${escapeHtml(b.ring)}</span>
               ${sexIcon}
               <span class="gene-badge ${roleClass}" style="font-size:8px; padding:1px 5px;">${roleLabel}</span>
+              ${perchBadgeHtml}
               ${offspringBadgeHtml}
               ${statusBadgeHtml}
               ${transferBadgeHtml}
@@ -3848,12 +3939,15 @@ function renderLoftBirdsDirectory() {
           </div>
         </div>
 
-        <!-- TELEFONDA YANLIŞ TIKLAMAYI ÖNLEYEN TEK DOKUNUŞLU AÇILIR İŞLEM MENÜSÜ -->
-        <div class="bird-dir-actions" style="position:relative;">
+        <!-- TELEFONDA TEK ELLE KULLANIM İÇİN HIZLI BAKICI KISAYOLLARI + AÇILIR İŞLEM MENÜSÜ -->
+        <div class="bird-dir-actions" style="position:relative; display:flex; align-items:center; gap:4px;">
           ${!b.isActiveLoftBird ? `
             <button class="bird-mini-btn" style="border-color:#a7f3d0; background:#ecfdf5; color:#059669; font-weight:800; width:auto; padding:0 7px; font-size:9.5px;" onclick="toggleAncestorInMyLoft('${escapeHtml(b.ring)}', true)" title="Bu ata güvercin fiziksel olarak benim kümesimde de mevcut">🏠 Kümese Al</button>
-          ` : ''}
-          <button type="button" class="bird-mini-btn" style="width:auto; height:30px; padding:0 10px; font-size:11px; font-weight:800; display:inline-flex; align-items:center; gap:4px; background:#eff6ff; border-color:#93c5fd; color:#0052cc; border-radius:8px;" onclick="toggleBirdActionPopup('${escapeHtml(b.ring)}', event)">
+          ` : `
+            <button type="button" class="bird-mini-btn" style="width:28px; height:30px; padding:0; font-size:12px; background:#f8fafc; border-color:#cbd5e1; border-radius:8px;" onclick="openBirdDossierModal('${escapeHtml(b.ring)}')" title="📋 Hızlı Sicil / Sağlık / Aşı Notu (${dCount} Kayıt)">📋</button>
+            <button type="button" class="bird-mini-btn" style="width:28px; height:30px; padding:0; font-size:12px; background:#fffbeb; border-color:#fcd34d; border-radius:8px;" onclick="quickUpdateBirdStatusAndTransfer('${b.pedId}', '${b.slotKey}', '${escapeHtml(b.ring)}')" title="🔄 Hızlı Kümes Durumu / Revir / Satış / Kayıp">🔄</button>
+          `}
+          <button type="button" class="bird-mini-btn" style="width:auto; height:30px; padding:0 9px; font-size:11px; font-weight:800; display:inline-flex; align-items:center; gap:4px; background:#eff6ff; border-color:#93c5fd; color:#0052cc; border-radius:8px;" onclick="toggleBirdActionPopup('${escapeHtml(b.ring)}', event)">
             <span>İşlemler</span>
             <span style="font-size:10px;">▾</span>
           </button>
@@ -3962,6 +4056,180 @@ function startNextClutchInPairModal() {
   }
 }
 
+// 24-28. Gün Yavruları Tek Tuşla Yeme Düşürme (Yavru Kümesine Ayırma) & Yuvayı Sonraki Ağıza Hazırlama
+function weanChicksAndResetNest(pairId) {
+  const pair = activePairsList.find(x => x.id === pairId);
+  if (!pair) return;
+  const sRing = extractCleanRingFromText(pair.sire);
+  const dRing = extractCleanRingFromText(pair.dam);
+  const sNorm = normalizeRingForLookup(sRing);
+  const dNorm = normalizeRingForLookup(dRing);
+
+  // Bu çiftten doğmuş 2026 yavrularını Yavru Kümesine (YOUNG + Yavru Kümesi) geçir
+  let weanedRings = [];
+  pedigrees.forEach(p => {
+    const m = p.boxes?.main;
+    const sr = normalizeRingForLookup(p.boxes?.sire?.ring || '');
+    const dr = normalizeRingForLookup(p.boxes?.dam?.ring || '');
+    if (m && m.ring && ((sNorm && sr === sNorm) || (dNorm && dr === dNorm))) {
+      if (m.roleCategory === 'YOUNG' || String(m.ring).includes('26')) {
+        m.roleCategory = 'YOUNG';
+        m.birdStatus = 'ACTIVE';
+        m.inMyLoft = true;
+        if (!m.loftSection) m.loftSection = 'Yavru Kümesi';
+        weanedRings.push(m.ring);
+      }
+    }
+  });
+
+  const curClutch = pair.clutchStatus || '1. Ağız • 2 Dolu Yumurta';
+  let nextClutch = '2. Ağız • 2 Dolu Yumurta';
+  if (curClutch.startsWith('2. Ağız')) nextClutch = '3. Ağız • 2 Dolu Yumurta';
+  else if (curClutch.startsWith('3. Ağız')) nextClutch = '4. Ağız • Dinlendirme Riski ⚠️';
+
+  pair.clutchStatus = nextClutch;
+  pair.eventType = 'pair';
+  pair.eventDate = getIsoDateDaysAgo(0);
+  pair.detail = `${curClutch.split('•')[0].trim()} yavruları yeme düşürüldü (${new Date().toLocaleDateString('tr-TR')}) • ${nextClutch}`;
+
+  birdDossierList.unshift({
+    id: 'dos_wean_' + Date.now(),
+    ring: weanedRings[0] || sRing || 'ALL_YOUNG',
+    birdName: `${pair.nest} Yavruları`,
+    category: 'Özel Karakter Notu',
+    icon: '🐣',
+    title: `${pair.nest} Yavruları Yeme Düştü (Yavru Kümesine Ayrıldı)`,
+    detail: `♂ ${pair.sire} × ♀ ${pair.dam}${weanedRings.length ? ' • Yavrular: ' + weanedRings.join(', ') : ''} • Yuva yeni ağıza hazırlandı.`,
+    date: getIsoDateDaysAgo(0),
+    badgeColor: 'gene-green'
+  });
+
+  saveMypedigreData();
+  renderHomeDashboard();
+  renderLoftBirdsDirectory();
+  if (typeof AvigenUxManager !== 'undefined') {
+    AvigenUxManager.renderBreedingPlanPairsList();
+  }
+}
+
+// Uçuş & Antrenman Sonrası 1-Dokunuş Hızlı Yoklama Modalı (İnmeyen / Geç İnen / Revir İşaretle)
+function openQuickFlockRollCallModal() {
+  const grandPrizeMap = getGrandPrizeEnteredRingsMap();
+  const flyers = collectUniqueLoftBirds().filter(b =>
+    b.isActiveLoftBird &&
+    !grandPrizeMap.has(b.ring.toUpperCase()) &&
+    (b.roleCategory === 'RACER' || b.roleCategory === 'YOUNG')
+  );
+
+  let modal = document.getElementById('avigenQuickRollCallModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'avigenQuickRollCallModal';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.58); z-index:9999; align-items:center; justify-content:center; padding:12px;';
+    document.body.appendChild(modal);
+  }
+
+  modal.innerHTML = `
+    <div style="background:#ffffff; width:100%; max-width:410px; max-height:88vh; display:flex; flex-direction:column; border-radius:16px; padding:14px; box-shadow:0 20px 45px rgba(15,23,42,0.3); border:1px solid #e2e8f0;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div>
+          <div style="font-size:13px; font-weight:900; color:#0f172a;">🦅 Antrenman &amp; Uçuş Sonrası Hızlı Yoklama</div>
+          <div style="font-size:10px; color:#475569; margin-top:1px;">Uçan ${flyers.length} Yarışçı/Yavru • İnmeyen veya rahatsız kuşu tek dokunuşla işaretleyin</div>
+        </div>
+        <button type="button" onclick="document.getElementById('avigenQuickRollCallModal').style.display='none'" style="background:#f1f5f9; border:none; border-radius:50%; width:28px; height:28px; font-weight:900; color:#475569; cursor:pointer;">✕</button>
+      </div>
+      <input type="text" id="rollCallSearchInput" class="ios-input" placeholder="🔍 Halka son rakam (örn: 3033) veya isim filtrele..." oninput="filterQuickRollCallList(this.value)" style="margin-bottom:8px; padding:7px 10px; font-size:11.5px;" />
+      <div id="rollCallBirdsList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding-right:2px; margin-bottom:10px;">
+        ${flyers.map(b => `
+          <div class="roll-call-row" data-hay="${escapeHtml((b.ring + ' ' + b.name).toLowerCase())}" style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 8px; border-radius:9px; border:1px solid #e2e8f0; background:${b.birdStatus === 'RESTING' ? '#fffbeb' : '#f8fafc'};">
+            <div style="min-width:0; flex:1;">
+              <div style="font-size:11px; font-weight:900; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${b.flag} ${escapeHtml(b.ring)} — ${escapeHtml(b.name)}</div>
+              <div style="font-size:9px; color:#64748b;">${b.roleCategory === 'YOUNG' ? '🐣 Yavru' : '🏁 Yarışçı'}${b.loftSection ? ' • ' + escapeHtml(b.loftSection) : ''}${b.perchNo ? ' (' + escapeHtml(b.perchNo) + ')' : ''}</div>
+            </div>
+            <div style="display:flex; gap:3px; flex-shrink:0;">
+              <button type="button" onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'ACTIVE', this)" style="padding:4px 6px; font-size:9px; font-weight:800; border-radius:6px; border:1px solid ${b.birdStatus === 'ACTIVE' ? '#16a34a' : '#cbd5e1'}; background:${b.birdStatus === 'ACTIVE' ? '#dcfce7' : '#fff'}; color:#166534; cursor:pointer;" title="Tam İndi / Sağlıklı">🟢 İndi</button>
+              <button type="button" onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'RESTING', this)" style="padding:4px 6px; font-size:9px; font-weight:800; border-radius:6px; border:1px solid ${b.birdStatus === 'RESTING' ? '#d97706' : '#cbd5e1'}; background:${b.birdStatus === 'RESTING' ? '#fef3c7' : '#fff'}; color:#b45309; cursor:pointer;" title="Yorgun / Sakat / Revire Al">🏥 Revir</button>
+              <button type="button" onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'LOST', this)" style="padding:4px 6px; font-size:9px; font-weight:800; border-radius:6px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; cursor:pointer;" title="Uçuştan Dönmedi / Kayıp">🔴 Kayıp</button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
+        <button type="button" onclick="logTodayFlockTrainingComplete()" style="padding:9px; border-radius:10px; border:none; background:linear-gradient(135deg,#059669,#047857); color:#fff; font-size:11px; font-weight:900; cursor:pointer;">✅ Sabah Uçuşunu Sicile İşle</button>
+        <button type="button" onclick="document.getElementById('avigenQuickRollCallModal').style.display='none'" style="padding:9px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:11px; font-weight:800; cursor:pointer;">Kapat</button>
+      </div>
+    </div>
+  `;
+  modal.style.display = 'flex';
+}
+
+function filterQuickRollCallList(q) {
+  const clean = (q || '').trim().toLowerCase();
+  document.querySelectorAll('#rollCallBirdsList .roll-call-row').forEach(row => {
+    const hay = row.getAttribute('data-hay') || '';
+    row.style.display = (!clean || hay.includes(clean)) ? 'flex' : 'none';
+  });
+}
+
+function applyQuickRollCallMark(ringVal, newStatus, btnEl) {
+  const cleanRing = (ringVal || '').trim().toUpperCase();
+  if (!cleanRing) return;
+  const todayStr = new Date().toLocaleDateString('tr-TR');
+  pedigrees.forEach(p => {
+    Object.values(p.boxes || {}).forEach(b => {
+      if (b && b.ring && b.ring.trim().toUpperCase() === cleanRing) {
+        b.birdStatus = newStatus;
+        b.inMyLoft = (newStatus === 'ACTIVE' || newStatus === 'RESTING');
+        if (newStatus === 'RESTING') {
+          b.transferInfo = `${todayStr} • Antrenman sonrası revir/dinlenme`;
+        } else if (newStatus === 'LOST') {
+          b.transferInfo = `${todayStr} • Antrenman uçuşunda inmedi (Kayıp)`;
+        }
+      }
+    });
+  });
+  if (newStatus === 'RESTING' || newStatus === 'LOST') {
+    birdDossierList.unshift({
+      id: 'dos_rc_' + Date.now(),
+      ring: cleanRing,
+      birdName: cleanRing,
+      category: newStatus === 'RESTING' ? 'Sağlık & Aşı' : 'Kümes Üstü Uçuş',
+      icon: newStatus === 'RESTING' ? '🏥' : '🔴',
+      title: newStatus === 'RESTING' ? 'Uçuş Sonrası Revir / Gözlem' : 'Antrenman Uçuşunda İnmeyen (Kayıp)',
+      detail: `${todayStr} hızlı kümes yoklamasında işaretlendi.`,
+      date: getIsoDateDaysAgo(0),
+      badgeColor: newStatus === 'RESTING' ? 'gene-gold' : 'gene-red'
+    });
+  }
+  saveMypedigreData();
+  renderLoftBirdsDirectory();
+  renderHomeDashboard();
+  if (btnEl && btnEl.closest('.roll-call-row')) {
+    const row = btnEl.closest('.roll-call-row');
+    row.style.background = newStatus === 'LOST' ? '#fef2f2' : (newStatus === 'RESTING' ? '#fffbeb' : '#f0fdf4');
+  }
+}
+
+function logTodayFlockTrainingComplete() {
+  const todayStr = new Date().toLocaleDateString('tr-TR');
+  birdDossierList.unshift({
+    id: 'dos_flock_' + Date.now(),
+    ring: 'ALL_RACERS',
+    birdName: 'Tüm Yarışçı & Yavru Kadrosu',
+    category: 'Kümes Üstü Uçuş',
+    icon: '🦅',
+    title: `Sabah Kümes Üstü Uçuş & Yoklama Tamamlandı (${todayStr})`,
+    detail: 'Günlük antrenman uçuşu ve iniş yoklaması bakıcı tarafından tamamlandı.',
+    date: getIsoDateDaysAgo(0),
+    badgeColor: 'gene-blue'
+  });
+  saveMypedigreData();
+  renderHomeDashboard();
+  const modal = document.getElementById('avigenQuickRollCallModal');
+  if (modal) modal.style.display = 'none';
+}
+
 // Kuşlarım Listesinden Tek Dokunuşla Durum & Devir / Satış / Kayıp Kaydı Güncelleme (Görsel 1-Dokunuş Kartı)
 let _quickStatusTargetState = { pedId: '', slotKey: '', cleanRing: '', status: 'ACTIVE' };
 
@@ -3990,6 +4258,12 @@ function selectQuickStatusOption(statusCode) {
       if (!noteInput.value.trim()) {
         noteInput.value = `${new Date().toLocaleDateString('tr-TR')} • Antrenman / Yarış Kaybı`;
       }
+    } else if (statusCode === 'RESTING') {
+      noteWrap.style.display = 'block';
+      noteLabel.textContent = '🏥 Revir / Tedavi & İlaç Notu (Kaç Günlük Kür / Hangi Gözde?):';
+      if (!noteInput.value.trim()) {
+        noteInput.value = `${new Date().toLocaleDateString('tr-TR')} • Revir / 5 Günlük Kür`;
+      }
     } else {
       noteWrap.style.display = 'none';
     }
@@ -4007,7 +4281,7 @@ function applyQuickBirdStatusModalSave() {
   const noteInput = document.getElementById('avigenQsNoteInput');
   const newStatus = status || 'ACTIVE';
   const newInLoft = (newStatus === 'ACTIVE' || newStatus === 'RESTING');
-  const transferNote = (newStatus === 'SOLD' || newStatus === 'LOST')
+  const transferNote = (newStatus === 'SOLD' || newStatus === 'LOST' || newStatus === 'RESTING')
     ? (noteInput ? noteInput.value.trim() : '')
     : '';
 
@@ -4066,8 +4340,8 @@ function quickUpdateBirdStatusAndTransfer(pedId, slotKey, ringVal) {
           <span style="font-size:10px; font-weight:800; color:#16a34a;">KÜMESTE</span>
         </button>
         <button type="button" class="avigen-qs-opt-btn" data-status="RESTING" onclick="selectQuickStatusOption('RESTING')" style="text-align:left; padding:10px 12px; border-radius:10px; border:1.5px solid #cbd5e1; background:#ffffff; cursor:pointer; display:flex; align-items:center; justify-content:space-between;">
-          <span style="font-size:12px; font-weight:800; color:#0f172a;">🟠 Dinlenmede / Tüy Döneminde</span>
-          <span style="font-size:10px; font-weight:800; color:#d97706;">DİNLENMEDE</span>
+          <span style="font-size:12px; font-weight:800; color:#0f172a;">🏥 Revirde / Tedavide / Dinlenmede</span>
+          <span style="font-size:10px; font-weight:800; color:#d97706;">REVİR / DİNLENME</span>
         </button>
         <button type="button" class="avigen-qs-opt-btn" data-status="SOLD" onclick="selectQuickStatusOption('SOLD')" style="text-align:left; padding:10px 12px; border-radius:10px; border:1.5px solid #cbd5e1; background:#ffffff; cursor:pointer; display:flex; align-items:center; justify-content:space-between;">
           <span style="font-size:12px; font-weight:800; color:#0f172a;">💸 Satıldı / Devredildi (Arşive Al)</span>
@@ -4263,6 +4537,8 @@ function propagateBirdMetadataAcrossPedigrees(ringVal, updatedMeta) {
         if (updatedMeta.flag) b.flag = updatedMeta.flag;
         if (updatedMeta.sex) b.sex = updatedMeta.sex;
         if (updatedMeta.eyeSign) b.eyeSign = updatedMeta.eyeSign;
+        if (typeof updatedMeta.loftSection === 'string') b.loftSection = updatedMeta.loftSection;
+        if (typeof updatedMeta.perchNo === 'string') b.perchNo = updatedMeta.perchNo;
       }
     });
   });
@@ -4304,7 +4580,7 @@ function createNewPedigreeRecord() {
   if (secondSec) secondSec.style.display = 'none';
   const statusEl = document.getElementById('editBoxBirdStatus');
   if (statusEl) statusEl.value = 'ACTIVE';
-  ['editBoxBodyBuild', 'editBoxMuscleType', 'editBoxPubicBone', 'editBoxWingFeather'].forEach(id => {
+  ['editBoxLoftSection', 'editBoxPerchNo', 'editBoxBodyBuild', 'editBoxMuscleType', 'editBoxPubicBone', 'editBoxWingFeather'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
@@ -6501,6 +6777,10 @@ function openBoxEditModal(slotKey) {
   if (statusEl) {
     statusEl.value = box.birdStatus || ((slotKey === 'main' && box.inMyLoft !== false) || box.inMyLoft === true ? 'ACTIVE' : 'ARCHIVE');
   }
+  const loftSecEl = document.getElementById('editBoxLoftSection');
+  if (loftSecEl) loftSecEl.value = box.loftSection || '';
+  const perchNoEl = document.getElementById('editBoxPerchNo');
+  if (perchNoEl) perchNoEl.value = box.perchNo || '';
 
   const bBuildEl = document.getElementById('editBoxBodyBuild');
   const mTypeEl = document.getElementById('editBoxMuscleType');
@@ -6900,6 +7180,8 @@ function saveBoxEditModal() {
     roleCategory: editingModalRole,
     userSetRole: true,
     birdStatus: chosenStatus,
+    loftSection: (document.getElementById('editBoxLoftSection')?.value || '').trim(),
+    perchNo: (document.getElementById('editBoxPerchNo')?.value || '').trim(),
     bodyBuild: document.getElementById('editBoxBodyBuild')?.value || '',
     muscleType: document.getElementById('editBoxMuscleType')?.value || '',
     pubicBone: document.getElementById('editBoxPubicBone')?.value || '',
@@ -14292,10 +14574,10 @@ const AvigenAutoUpdater = {
   OTA_BUNDLE_STORAGE_KEY: 'avigen_ota_live_bundle_v1',
 
   state: {
-    localVersion: '5.8.4',
-    localBuild: 584,
-    remoteVersion: '5.8.4',
-    remoteBuild: 584,
+    localVersion: '5.8.5',
+    localBuild: 585,
+    remoteVersion: '5.8.5',
+    remoteBuild: 585,
     remoteTitle: "AVIGEN v5.8.0 — Yetiştirici Verimlilik & Doğruluk Paketi: Otomatik Damızlık/Yarışçı/Yavru Kadro Tespiti, Tek Kuş İçin En İyi 5 Eş Seçici, Aktif Yuva Çakışma Rozeti, Pedigri Ata/Kardeş/Yavru Geçişi",
     remoteNotes: [
       "90 Gün (3 Ay) Ücretsiz Tam Sürüm (GENESIS AI) Deneme & Yeni Üyelik Modeli: İlk 90 gün tüm özellikler ücretsiz; 90 gün sonunda hiçbir veri silinmeden AVIGEN STANDART (399 TL/ay) veya AVIGEN GENESIS AI (899 TL/ay) paketleriyle devam imkânı",

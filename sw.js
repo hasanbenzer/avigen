@@ -1,4 +1,4 @@
-const CACHE_NAME = 'avigen-pwa-v51';
+const CACHE_NAME = 'avigen-pwa-v52';
 const ASSETS = [
   './',
   './index.html',
