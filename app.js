@@ -1854,6 +1854,9 @@ function renderHomeMorningBriefingCard() {
         </div>
         <div style="display:flex; align-items:center; gap:4px; flex-shrink:0; flex-wrap:wrap;">
           ${keeperChips.slice(0, 2).join('')}
+          <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.4px; font-weight:900; color:#047857; border-color:#6ee7b7; background:#ecfdf5;" onclick="event.stopPropagation(); openBulkVaccinationModal();" title="1-Dokunuş Toplu Kümes Aşı &amp; Sağlık Kürü Kaydı">
+            💉 Toplu Aşı
+          </button>
           <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.6px; font-weight:900;">
             ${isHomeMorningBriefingExpanded ? '▴ Gizle' : '▾ Yem & Suluk'}
           </button>
@@ -4227,6 +4230,278 @@ function logTodayFlockTrainingComplete() {
   saveMypedigreData();
   renderHomeDashboard();
   const modal = document.getElementById('avigenQuickRollCallModal');
+  if (modal) modal.style.display = 'none';
+}
+
+// ============================================================================
+// 1-DOKUNUŞ PRATİK TOPLU KÜMES AŞILAMA & SAĞLIK KÜRÜ MODALI
+// (Kadro seçimi, hazır aşı şablonu, aşılanmayan/hariç tutulan kuşları tek tıkla ayırma & otomatik tekrar hatırlatması)
+// ============================================================================
+let _bulkVacState = {
+  group: 'ALL_LOFT',
+  presetId: 'pmv',
+  excludedRings: new Set()
+};
+
+const BULK_VACCINE_PRESETS = [
+  { id: 'pmv', icon: '💉', label: '💉 PMV-1 (Veba)', title: 'PMV-1 (Paramyxovirus / Veba) Koruyucu Aşısı', detail: 'Ense derisi altı 0.2–0.5 ml PMV-1 koruyucu aşı uygulandı; 2 gün multivitamin desteği verildi.', followDays: 365 },
+  { id: 'salm', icon: '💉', label: '🦠 Salmonella', title: 'Salmonella (Paratifo) Koruyucu Aşı & Kür', detail: 'Salmonella koruyucu aşısı ve probiyotik bağırsak florası desteği tamamlandı.', followDays: 365 },
+  { id: 'pox', icon: '💉', label: '🪶 Çiçek (Pox)', title: 'Güvercin Çiçek (Pigeon Pox) Aşısı', detail: 'Sezon öncesi çiçek (Pox) aşısı uygulandı; kontrol 7. gün.', followDays: 365 },
+  { id: 'triko', icon: '💊', label: '💊 Triko / Solunum', title: '5 Günlük Trikomonas & Üst Solunum Kürü', detail: 'İçme suyuna 5 gün Trikomonas/Solunum kürü ve ardından 2 gün karaciğer koruyucu + probiyotik uygulandı.', followDays: 30 },
+  { id: 'worm', icon: '💧', label: '💧 İç-Dış Parazit', title: 'İç & Dış Parazit (Ense Damlası & Kurt) Kürü', detail: 'Ense damlası ve iç parazit koruması tüm seçili kadroda tamamlandı.', followDays: 180 }
+];
+
+function getBulkVacTargetBirds(groupCode) {
+  const gpMap = getGrandPrizeEnteredRingsMap();
+  const active = collectUniqueLoftBirds().filter(b => b.isActiveLoftBird && !gpMap.has(b.ring.toUpperCase()));
+  if (groupCode === 'ALL_RACERS') return active.filter(b => b.roleCategory === 'RACER');
+  if (groupCode === 'ALL_BREEDERS') return active.filter(b => b.roleCategory === 'BREEDER');
+  if (groupCode === 'ALL_YOUNG') return active.filter(b => b.roleCategory === 'YOUNG');
+  return active;
+}
+
+function openBulkVaccinationModal() {
+  _bulkVacState = {
+    group: 'ALL_LOFT',
+    presetId: 'pmv',
+    excludedRings: new Set()
+  };
+
+  let modal = document.getElementById('avigenBulkVaccineModal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'avigenBulkVaccineModal';
+    modal.className = 'modal-overlay';
+    modal.style.cssText = 'display:none; position:fixed; inset:0; background:rgba(15,23,42,0.58); z-index:9999; align-items:center; justify-content:center; padding:12px;';
+    document.body.appendChild(modal);
+  }
+
+  const preset = BULK_VACCINE_PRESETS[0];
+  modal.innerHTML = `
+    <div style="background:#ffffff; width:100%; max-width:415px; max-height:90vh; display:flex; flex-direction:column; border-radius:16px; padding:14px; box-shadow:0 20px 45px rgba(15,23,42,0.3); border:1px solid #e2e8f0;">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <div>
+          <div style="font-size:13.5px; font-weight:900; color:#0f172a;">💉 1-Dokunuş Toplu Kümes Aşılama &amp; Kür</div>
+          <div style="font-size:10px; color:#475569; margin-top:1px;">Seçili kadronun siciline, pedigrisine ve aşı takvimine tek tuşla işler</div>
+        </div>
+        <button type="button" onclick="document.getElementById('avigenBulkVaccineModal').style.display='none'" style="background:#f1f5f9; border:none; border-radius:50%; width:28px; height:28px; font-weight:900; color:#475569; cursor:pointer;">✕</button>
+      </div>
+
+      <!-- 1. ADIM: HAZIR AŞI / KÜR SEÇİMİ -->
+      <div style="margin-bottom:8px;">
+        <label style="font-size:10px; font-weight:800; color:#334155; display:block; margin-bottom:4px;">1️⃣ Yapılan Aşı veya Kür (1-Dokunuş Seçin):</label>
+        <div id="bulkVacPresetChips" style="display:flex; flex-wrap:wrap; gap:4px;">
+          ${BULK_VACCINE_PRESETS.map(pr => `
+            <button type="button" data-preset="${pr.id}" onclick="selectBulkVaccinePreset('${pr.id}')" style="padding:5px 8px; font-size:10px; font-weight:800; border-radius:8px; border:1.5px solid ${pr.id === 'pmv' ? '#059669' : '#cbd5e1'}; background:${pr.id === 'pmv' ? '#ecfdf5' : '#f8fafc'}; color:${pr.id === 'pmv' ? '#047857' : '#334155'}; cursor:pointer;">
+              ${pr.label}
+            </button>
+          `).join('')}
+        </div>
+      </div>
+
+      <!-- 2. ADIM: HANGİ KADRO AŞILANDI? -->
+      <div style="margin-bottom:8px;">
+        <label style="font-size:10px; font-weight:800; color:#334155; display:block; margin-bottom:4px;">2️⃣ Hangi Kümes Kadrosu Aşılandı?</label>
+        <div id="bulkVacGroupChips" style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
+          <button type="button" data-grp="ALL_LOFT" onclick="selectBulkVaccineGroup('ALL_LOFT')" style="padding:6px 8px; font-size:10.5px; font-weight:900; border-radius:8px; border:1.5px solid #2563eb; background:#eff6ff; color:#1d4ed8; cursor:pointer;">🏠 Tüm Kümes (${getBulkVacTargetBirds('ALL_LOFT').length})</button>
+          <button type="button" data-grp="ALL_YOUNG" onclick="selectBulkVaccineGroup('ALL_YOUNG')" style="padding:6px 8px; font-size:10.5px; font-weight:800; border-radius:8px; border:1.5px solid #cbd5e1; background:#f8fafc; color:#334155; cursor:pointer;">🐣 Sadece Yavrular (${getBulkVacTargetBirds('ALL_YOUNG').length})</button>
+          <button type="button" data-grp="ALL_RACERS" onclick="selectBulkVaccineGroup('ALL_RACERS')" style="padding:6px 8px; font-size:10.5px; font-weight:800; border-radius:8px; border:1.5px solid #cbd5e1; background:#f8fafc; color:#334155; cursor:pointer;">🏁 Sadece Yarışçılar (${getBulkVacTargetBirds('ALL_RACERS').length})</button>
+          <button type="button" data-grp="ALL_BREEDERS" onclick="selectBulkVaccineGroup('ALL_BREEDERS')" style="padding:6px 8px; font-size:10.5px; font-weight:800; border-radius:8px; border:1.5px solid #cbd5e1; background:#f8fafc; color:#334155; cursor:pointer;">🥚 Sadece Damızlıklar (${getBulkVacTargetBirds('ALL_BREEDERS').length})</button>
+        </div>
+      </div>
+
+      <!-- AŞI BAŞLIĞI, TARİH VE SONRAKİ HATIRLATMA -->
+      <div style="display:grid; grid-template-columns:1.3fr 0.9fr; gap:6px; margin-bottom:7px;">
+        <div>
+          <label style="font-size:9.5px; font-weight:800; color:#334155;">Aşı / İlaç Adı &amp; Seri Notu</label>
+          <input type="text" id="bulkVacTitleInput" class="ios-input" value="${escapeHtml(preset.title)}" style="padding:6px 8px; font-size:11px; font-weight:800;" />
+        </div>
+        <div>
+          <label style="font-size:9.5px; font-weight:800; color:#334155;">Uygulama Tarihi</label>
+          <input type="date" id="bulkVacDateInput" class="ios-input" value="${getIsoDateDaysAgo(0)}" style="padding:6px 8px; font-size:11px;" />
+        </div>
+      </div>
+
+      <!-- İSTİSNA: AŞILANMAYAN (HARİÇ TUTULACAK) KUŞ VARSA SEÇ -->
+      <details style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:9px; padding:6px 8px; margin-bottom:8px;">
+        <summary style="font-size:10.2px; font-weight:800; color:#0f172a; cursor:pointer; display:flex; justify-content:space-between; align-items:center;">
+          <span>3️⃣ Aşılanmayan / Hariç Tutulan Kuş Varsa İşaretle (Opsiyonel)</span>
+          <span id="bulkVacCountBadge" style="color:#059669; font-weight:900;">${getBulkVacTargetBirds('ALL_LOFT').length} Kuş Seçili ▾</span>
+        </summary>
+        <div id="bulkVacBirdsCheckList" style="max-height:135px; overflow-y:auto; margin-top:6px; display:flex; flex-direction:column; gap:4px;"></div>
+      </details>
+
+      <!-- PEDİGRE & TAKVİM SEÇENEKLERİ -->
+      <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-radius:9px; padding:7px 9px; margin-bottom:10px; display:flex; flex-direction:column; gap:5px; font-size:10px;">
+        <label style="font-weight:800; color:#065f46; display:flex; align-items:center; gap:6px; cursor:pointer;">
+          <input type="checkbox" id="bulkVacSyncPed" checked /> 📜 Aşı kaydını kuşların Pedigre ve Sicil dosyasına işle
+        </label>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:5px;">
+          <label style="font-weight:800; color:#047857; display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="bulkVacAutoRemind" checked /> 🔔 Sonraki Tekrar Hatırlatması:
+          </label>
+          <select id="bulkVacRemindDays" class="ios-select" style="width:auto; padding:3px 6px; font-size:9.8px; font-weight:800;">
+            <option value="14">14 Gün Sonra (2. Doz / Rapel)</option>
+            <option value="30">1 Ay Sonra (Aylık Kür)</option>
+            <option value="180">6 Ay Sonra (Sezon Öncesi)</option>
+            <option value="365" selected>1 Yıl Sonra (Yıllık Aşı)</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:1fr 1.6fr; gap:8px;">
+        <button type="button" onclick="document.getElementById('avigenBulkVaccineModal').style.display='none'" style="padding:10px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#475569; font-size:11.5px; font-weight:800; cursor:pointer;">İptal</button>
+        <button type="button" id="bulkVacSubmitBtn" onclick="saveBulkVaccinationModal()" style="padding:10px; border-radius:10px; border:none; background:linear-gradient(135deg,#059669,#047857); color:#ffffff; font-size:11.5px; font-weight:900; cursor:pointer;">💉 Toplu Aşıyı Kaydet</button>
+      </div>
+    </div>
+  `;
+
+  modal.style.display = 'flex';
+  renderBulkVaccineBirdsCheckList();
+}
+
+function selectBulkVaccinePreset(presetId) {
+  _bulkVacState.presetId = presetId;
+  const pr = BULK_VACCINE_PRESETS.find(x => x.id === presetId) || BULK_VACCINE_PRESETS[0];
+  const titleEl = document.getElementById('bulkVacTitleInput');
+  const remSel = document.getElementById('bulkVacRemindDays');
+  if (titleEl) titleEl.value = pr.title;
+  if (remSel && pr.followDays) remSel.value = String(pr.followDays);
+
+  document.querySelectorAll('#bulkVacPresetChips button').forEach(btn => {
+    const isSel = btn.getAttribute('data-preset') === presetId;
+    btn.style.borderColor = isSel ? '#059669' : '#cbd5e1';
+    btn.style.background = isSel ? '#ecfdf5' : '#f8fafc';
+    btn.style.color = isSel ? '#047857' : '#334155';
+  });
+}
+
+function selectBulkVaccineGroup(groupCode) {
+  _bulkVacState.group = groupCode;
+  _bulkVacState.excludedRings.clear();
+  document.querySelectorAll('#bulkVacGroupChips button').forEach(btn => {
+    const isSel = btn.getAttribute('data-grp') === groupCode;
+    btn.style.borderColor = isSel ? '#2563eb' : '#cbd5e1';
+    btn.style.background = isSel ? '#eff6ff' : '#f8fafc';
+    btn.style.color = isSel ? '#1d4ed8' : '#334155';
+    btn.style.fontWeight = isSel ? '900' : '800';
+  });
+  renderBulkVaccineBirdsCheckList();
+}
+
+function toggleBulkVacBirdInclude(ringUpper, isIncluded) {
+  if (isIncluded) {
+    _bulkVacState.excludedRings.delete(ringUpper);
+  } else {
+    _bulkVacState.excludedRings.add(ringUpper);
+  }
+  updateBulkVacCounterLabels();
+}
+
+function updateBulkVacCounterLabels() {
+  const pool = getBulkVacTargetBirds(_bulkVacState.group);
+  const includedCount = pool.filter(b => !_bulkVacState.excludedRings.has(b.ring.toUpperCase())).length;
+  const badge = document.getElementById('bulkVacCountBadge');
+  const btn = document.getElementById('bulkVacSubmitBtn');
+  if (badge) badge.textContent = `${includedCount} / ${pool.length} Kuş Seçili ▾`;
+  if (btn) btn.textContent = `💉 ${includedCount} Kuşa Aşıyı Kaydet`;
+}
+
+function renderBulkVaccineBirdsCheckList() {
+  const listEl = document.getElementById('bulkVacBirdsCheckList');
+  if (!listEl) return;
+  const pool = getBulkVacTargetBirds(_bulkVacState.group);
+  listEl.innerHTML = pool.map(b => {
+    const rUp = b.ring.toUpperCase();
+    const checked = !_bulkVacState.excludedRings.has(rUp);
+    return `
+      <label style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 6px; background:#ffffff; border:1px solid #e2e8f0; border-radius:6px; font-size:10px; cursor:pointer;">
+        <span style="display:flex; align-items:center; gap:5px; font-weight:800; color:#0f172a;">
+          <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleBulkVacBirdInclude('${escapeHtml(rUp)}', this.checked)" />
+          <span>${b.flag} ${escapeHtml(b.ring)} — ${escapeHtml(b.name)}</span>
+        </span>
+        <span style="font-size:8.8px; color:#64748b;">${b.birdStatus === 'RESTING' ? '🏥 Revir' : (b.roleCategory === 'YOUNG' ? '🐣 Yavru' : (b.roleCategory === 'BREEDER' ? '🥚 Damızlık' : '🏁 Yarışçı'))}</span>
+      </label>
+    `;
+  }).join('');
+  updateBulkVacCounterLabels();
+}
+
+function saveBulkVaccinationModal() {
+  const pr = BULK_VACCINE_PRESETS.find(x => x.id === _bulkVacState.presetId) || BULK_VACCINE_PRESETS[0];
+  const titleVal = (document.getElementById('bulkVacTitleInput')?.value || pr.title).trim();
+  const dateVal = document.getElementById('bulkVacDateInput')?.value || getIsoDateDaysAgo(0);
+  const syncPed = document.getElementById('bulkVacSyncPed')?.checked;
+  const autoRemind = document.getElementById('bulkVacAutoRemind')?.checked;
+  const followDays = parseInt(document.getElementById('bulkVacRemindDays')?.value || '365', 10);
+
+  const pool = getBulkVacTargetBirds(_bulkVacState.group);
+  const targetBirds = pool.filter(b => !_bulkVacState.excludedRings.has(b.ring.toUpperCase()));
+  if (!targetBirds.length) {
+    alert('⚠️ Lütfen aşılanacak en az 1 güvercin seçin.');
+    return;
+  }
+
+  const groupNames = {
+    ALL_LOFT: 'Tüm Aktif Kümes',
+    ALL_YOUNG: 'Tüm Yavru Kümesi',
+    ALL_RACERS: 'Tüm Yarışçı Kadrosu',
+    ALL_BREEDERS: 'Tüm Damızlık Kadrosu'
+  };
+  const groupLabel = groupNames[_bulkVacState.group] || 'Seçili Kadro';
+  const excludedCount = pool.length - targetBirds.length;
+  const detailText = `${pr.detail} (${groupLabel}: ${targetBirds.length} kuşa uygulandı${excludedCount > 0 ? `, ${excludedCount} kuş hariç tutuldu` : ''}).`;
+
+  // 1. Eğer hiç kuş hariç tutulmadıysa grup sicili olarak kaydet, hariç tutulan varsa hem grup özetini hem de seçili kuşların pedigre notunu işle
+  birdDossierList.unshift({
+    id: 'dos_bvac_' + Date.now(),
+    ring: _bulkVacState.group,
+    birdName: `${groupLabel} (${targetBirds.length} Kuş)`,
+    category: 'Sağlık & Aşı',
+    icon: pr.icon || '💉',
+    title: titleVal,
+    detail: detailText,
+    date: dateVal,
+    badgeColor: 'gene-red'
+  });
+
+  if (syncPed) {
+    const targetRingsSet = new Set(targetBirds.map(b => b.ring.trim().toUpperCase()));
+    const logLine = `• [Sağlık & Aşı] ${titleVal} (${dateVal})`;
+    pedigrees.forEach(p => {
+      Object.values(p.boxes || {}).forEach(box => {
+        if (box && box.ring && targetRingsSet.has(box.ring.trim().toUpperCase())) {
+          const cur = (box.notes || '').trim();
+          if (!cur.includes(titleVal)) {
+            box.notes = cur ? `${cur}\n${logLine}` : logLine;
+          }
+        }
+      });
+    });
+  }
+
+  if (autoRemind && followDays > 0) {
+    const baseDt = dateVal ? new Date(dateVal) : new Date();
+    baseDt.setDate(baseDt.getDate() + followDays);
+    const nextIso = baseDt.toISOString().slice(0, 10);
+    const dynRem = computeDynamicBreedingStage('vaccine', nextIso);
+    remindersList.unshift({
+      id: 'rem_bvac_' + Date.now(),
+      icon: '💉',
+      eventType: 'vaccine',
+      eventDate: nextIso,
+      title: `Tekrar: ${titleVal}`,
+      detail: `${groupLabel} (${targetBirds.length} kuş • ${followDays} gün sonraki planlı tekrar)`,
+      badge: dynRem ? dynRem.badge : 'Planlı',
+      badgeColor: dynRem ? dynRem.badgeColor : 'gene-gold'
+    });
+  }
+
+  saveMypedigreData();
+  renderHomeDashboard();
+  renderLoftBirdsDirectory();
+  renderActivePedigree();
+  const modal = document.getElementById('avigenBulkVaccineModal');
   if (modal) modal.style.display = 'none';
 }
 
@@ -14574,10 +14849,10 @@ const AvigenAutoUpdater = {
   OTA_BUNDLE_STORAGE_KEY: 'avigen_ota_live_bundle_v1',
 
   state: {
-    localVersion: '5.8.5',
-    localBuild: 585,
-    remoteVersion: '5.8.5',
-    remoteBuild: 585,
+    localVersion: '5.8.6',
+    localBuild: 586,
+    remoteVersion: '5.8.6',
+    remoteBuild: 586,
     remoteTitle: "AVIGEN v5.8.0 — Yetiştirici Verimlilik & Doğruluk Paketi: Otomatik Damızlık/Yarışçı/Yavru Kadro Tespiti, Tek Kuş İçin En İyi 5 Eş Seçici, Aktif Yuva Çakışma Rozeti, Pedigri Ata/Kardeş/Yavru Geçişi",
     remoteNotes: [
       "90 Gün (3 Ay) Ücretsiz Tam Sürüm (GENESIS AI) Deneme & Yeni Üyelik Modeli: İlk 90 gün tüm özellikler ücretsiz; 90 gün sonunda hiçbir veri silinmeden AVIGEN STANDART (399 TL/ay) veya AVIGEN GENESIS AI (899 TL/ay) paketleriyle devam imkânı",

@@ -1,12 +1,11 @@
 {
-  "version": "5.8.5",
-  "build": 585,
-  "releaseDate": "2026-11-28",
-  "title": "AVIGEN v5.8.5 — Pratik Kuş Bakıcısı Paketi: Sabah Bakıcı Özeti, Yeme Düşürme, Revir & Uçuş Sonrası Hızlı Yoklama",
+  "version": "5.8.6",
+  "build": 586,
+  "releaseDate": "2026-11-29",
+  "title": "AVIGEN v5.8.6 — 1-Dokunuş Toplu Kümes Aşılama & Sağlık Kürü Modülü",
   "notes": [
-    "🧹💧 Sabah Bakıcı Özeti & Haftalık Suluk/Yem Şeridi: Ana sayfada kalabalık yapmayan tek satırlık şeritte bugün bilezik takılacak, yeme düşürülecek, ışık kontrolü yapılacak yuvalar ve günlük yem/suluk programı",
-    "🐣 1-Dokunuş Yavruları Yeme Düşürme: 24-28. günü gelen yuvalarda tek tuşla yavruları Yavru Kümesine ayırıp yuvayı sonraki ağıza hazırlama",
-    "🦅 Uçuş Sonrası Hızlı Yoklama & 🏥 Revir/Göz No Takibi: Kuşlarım ekranında 1-dokunuş Yoklama, kart üstü hızlı 📋 Sicil / 🔄 Durum butonları, Salma ve Göz/Tünek No kaydı"
+    "💉 1-Dokunuş Toplu Aşı & Kür: Ana sayfa Sabah Bakıcı Özeti ve Kuşlarım ekranındaki '💉 Toplu Aşı' butonuyla PMV-1 (Veba), Salmonella, Çiçek, Triko/Solunum ve İç-Dış Parazit aşılarını tek tuşla Tüm Kümes, Yavrular, Yarışçılar veya Damızlıklara uygulama",
+    "☑️ Hariç Tutulan Kuş Seçimi & Otomatik Tekrar Hatırlatması: O gün aşılanmayan kuşların tikini kaldırarak hariç tutabilme, aşıyı kuşların pedigrisine işleme ve 14 gün / 1 ay / 6 ay / 1 yıl sonrasına otomatik tekrar hatırlatması kurma"
   ],
   "apkUrl": "https://github.com/hasanbenzer/avigen/releases/download/v1.0.0/AVIGEN.apk",
   "webUrl": "https://hasanbenzer.github.io/avigen/"
