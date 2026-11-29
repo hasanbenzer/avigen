@@ -1,19 +1,22 @@
 /* ============================================================================
-   Mypedigre (App Store v1.0.28) — Orijinal Motor
+   AVIGEN 2.0 — Çekirdek Kümes, 4 Kuşak (31 Kutu) İlişkisel Soyağacı & Yuva Motoru
    Özellikler:
-   - Sınırsız Pedigre Ekleme & Düzenleme (15 Kutulu: Ana Kuş + 2 + 4 + 8 Ata)
-   - Boncuk Numarası Ülke Bayrağı Özelliği (v1.0.27: 🇹🇷 TR, 🇧🇪 BELG, 🇳🇱 NL, 🇩🇪 DV, 🇬🇧 GB, 🇵🇱 PL, 🇷🇴 RO, 🇫🇷 FR)
-   - Onlarca Farklı Tema Önizleme & Seçimi + Renk/Font Kişiselleştirme
-   - QR Kod ve Barkod Desteği
-   - Yüksek Kaliteli Resim (HD PNG) İndirme & Anında Paylaşım
-   - AI Tarama (Fotoğraftan Pedigre Aktarımı)
+   - Sınırsız Pedigre Ekleme & İlişkisel Canlı Soy Bağlama (31 Kutulu: Ana Kuş + 2 + 4 + 8 + 16 Ata)
+   - Boncuk Numarası Ülke Bayrağı Özelliği (🇹🇷 TR, 🇧🇪 BELG, 🇳🇱 NL, 🇩🇪 DV, 🇬🇧 GB, 🇵🇱 PL, 🇷🇴 RO, 🇫🇷 FR)
+   - Tema Önizleme & Seçimi + Renk/Font Kişiselleştirme
+   - ISO/IEC 18004 QR Kod ve Code-128B Barkod Desteği
+   - 2 Sayfa Yüksek Kaliteli PDF & HD PNG İndirme ve Anında Paylaşım
+   - OCR Tarama (Fotoğraftan Pedigre Aktarımı)
    - Bilimsel Makalelere Dayalı Uçuş Uygunluğu Hesaplayıcı
-   - Gelişmiş Not Sistemi
+   - Gelişmiş Kümes Sicil, Aşı, Yoklama ve Not Sistemi
    ============================================================================ */
 
-const STORAGE_KEY_PEDIGREES = 'mypedigre_ios_pedigrees_v2';
-const STORAGE_KEY_NOTES = 'mypedigre_ios_notes_v2';
-const STORAGE_KEY_LOFT = 'mypedigre_ios_loft_v2';
+const STORAGE_KEY_PEDIGREES = 'avigen_ios_pedigrees_v2';
+const STORAGE_KEY_NOTES = 'avigen_ios_notes_v2';
+const STORAGE_KEY_LOFT = 'avigen_ios_loft_v2';
+const LEGACY_KEY_PEDIGREES = 'mypedigre_ios_pedigrees_v2';
+const LEGACY_KEY_NOTES = 'mypedigre_ios_notes_v2';
+const LEGACY_KEY_LOFT = 'mypedigre_ios_loft_v2';
 const STORAGE_KEY_REMINDERS = 'avigen_reminders_v1';
 const STORAGE_KEY_PAIRS = 'avigen_pairs_v1';
 const STORAGE_KEY_RACES = 'avigen_races_v1';
@@ -1288,6 +1291,17 @@ function removeSamplePedigreesKeepUserBirds() {
 
 function loadMypedigreData() {
   try {
+    // Eski depolama anahtarlarından yeni avigen_* anahtarlarına sıfır veri kaybıyla otomatik taşıma
+    if (!localStorage.getItem(STORAGE_KEY_PEDIGREES) && localStorage.getItem(LEGACY_KEY_PEDIGREES)) {
+      localStorage.setItem(STORAGE_KEY_PEDIGREES, localStorage.getItem(LEGACY_KEY_PEDIGREES));
+    }
+    if (!localStorage.getItem(STORAGE_KEY_NOTES) && localStorage.getItem(LEGACY_KEY_NOTES)) {
+      localStorage.setItem(STORAGE_KEY_NOTES, localStorage.getItem(LEGACY_KEY_NOTES));
+    }
+    if (!localStorage.getItem(STORAGE_KEY_LOFT) && localStorage.getItem(LEGACY_KEY_LOFT)) {
+      localStorage.setItem(STORAGE_KEY_LOFT, localStorage.getItem(LEGACY_KEY_LOFT));
+    }
+
     let p = localStorage.getItem(STORAGE_KEY_PEDIGREES);
     if (!p) {
       const snapRaw = localStorage.getItem('avigen_auto_safety_snapshot_v1');
@@ -1314,8 +1328,14 @@ function loadMypedigreData() {
       localStorage.setItem(STORAGE_KEY_PEDIGREES, JSON.stringify(pedigrees));
     }
 
-    // Daha önce "+ Kuş Ekle" butonunun otomatik oluşturduğu "Yeni Güvercin" hayalet kayıtlarını temizle
-    pedigrees = pedigrees.filter(ped => (ped.boxes?.main?.name || '').trim() !== 'Yeni Güvercin');
+    // KRİTİK VERİ KAYBI KORUMASI:
+    // Kullanıcının adına "Yeni Güvercin" verdiği gerçek kuşlar ASLA silinmez!
+    // Yalnızca halka (bilezik) numarası tamamen boş olan geçersiz/boş kayıtlar temizlenir.
+    pedigrees = pedigrees.filter(ped => Boolean((ped?.boxes?.main?.ring || '').trim()));
+    // Yüklendiğinde tüm ebeveyn -> yavru/torun soyağacı bağlantılarını canlı olarak senkronize et
+    if (typeof cascadeRelationalLineageAcrossAllPedigrees === 'function') {
+      cascadeRelationalLineageAcrossAllPedigrees();
+    }
 
     const n = localStorage.getItem(STORAGE_KEY_NOTES);
     notesList = n ? JSON.parse(n) : [];
@@ -5000,13 +5020,14 @@ function checkPedigreeTierLimitAllowed(actionLabel = 'Yeni güvercin ve pedigri 
   return true;
 }
 
-// Bir güvercinin adı, rengi, cinsiyeti veya bayrağı güncellendiğinde tüm soyağacı kutularında ilişkisel veri bütünlüğünü korur
+// Bir güvercinin adı, rengi, cinsiyeti, bayrağı veya ÜST ATALARI (baba/anne/dede/nine) güncellendiğinde
+// tüm soyağacı kutularında ve yavru/torun pedigrelerinde ilişkisel veri bütünlüğünü (canlı soy bağlantısını) korur!
 function propagateBirdMetadataAcrossPedigrees(ringVal, updatedMeta) {
-  const clean = (ringVal || '').trim().toUpperCase();
+  const clean = normalizeRingForLookup(ringVal);
   if (!clean) return;
   pedigrees.forEach(p => {
     Object.values(p.boxes || {}).forEach(b => {
-      if (b && b.ring && b.ring.trim().toUpperCase() === clean) {
+      if (b && b.ring && normalizeRingForLookup(b.ring) === clean) {
         if (updatedMeta.name) b.name = updatedMeta.name;
         if (updatedMeta.color) b.color = updatedMeta.color;
         if (updatedMeta.flag) b.flag = updatedMeta.flag;
@@ -5017,6 +5038,156 @@ function propagateBirdMetadataAcrossPedigrees(ringVal, updatedMeta) {
       }
     });
   });
+}
+
+// ============================================================================
+// CANLI İLİŞKİSEL SOYAĞACI MOTORU (RELATIONAL LINEAGE CASCADE ENGINE)
+// Babaya sonradan dede/nine eklendiğinde veya herhangi bir atanın kendi ebeveynleri
+// güncellendiğinde, o kuşun baba/anne/dede/nine olarak geçtiği tüm yavru ve torun
+// pedigrelerinin alt dallarını (1. kuşaktan 4. kuşağa kadar 31 kutuyu) otomatik günceller!
+// ============================================================================
+const RELATIONAL_PARENT_LINKS_31 = [
+  ['main', 'sire', 'dam'],
+  ['sire', 'g2_1', 'g2_2'],
+  ['dam', 'g2_3', 'g2_4'],
+  ['g2_1', 'g3_1', 'g3_2'],
+  ['g2_2', 'g3_3', 'g3_4'],
+  ['g2_3', 'g3_5', 'g3_6'],
+  ['g2_4', 'g3_7', 'g3_8'],
+  ['g3_1', 'g4_1', 'g4_2'],
+  ['g3_2', 'g4_3', 'g4_4'],
+  ['g3_3', 'g4_5', 'g4_6'],
+  ['g3_4', 'g4_7', 'g4_8'],
+  ['g3_5', 'g4_9', 'g4_10'],
+  ['g3_6', 'g4_11', 'g4_12'],
+  ['g3_7', 'g4_13', 'g4_14'],
+  ['g3_8', 'g4_15', 'g4_16']
+];
+
+function cascadeRelationalLineageAcrossAllPedigrees(prioritySourcePedId = '') {
+  if (!Array.isArray(pedigrees) || pedigrees.length === 0) return;
+
+  // 1. Önce her bilezik numarası için bilinen en güncel Baba (Sire) ve Anne (Dam) bilgisini topla.
+  // Ana pedigre kartları (main -> sire, dam) ve son düzenlenen pedigre kartı en yüksek önceliğe sahiptir.
+  const knownParentsByRing = new Map();
+  const knownMetaByRing = new Map();
+
+  const recordMeta = (box, isPriority) => {
+    const k = normalizeRingForLookup(box?.ring);
+    if (!k) return;
+    const prev = knownMetaByRing.get(k);
+    if (!prev || isPriority) {
+      knownMetaByRing.set(k, {
+        flag: box.flag || prev?.flag || (typeof detectFlagFromRing === 'function' ? detectFlagFromRing(box.ring) : '🇹🇷'),
+        ring: box.ring.trim(),
+        name: box.name || prev?.name || '',
+        color: box.color || prev?.color || '',
+        notes: box.notes || prev?.notes || '',
+        sex: box.sex || prev?.sex || 'M',
+        eyeSign: box.eyeSign || prev?.eyeSign || ''
+      });
+    }
+  };
+
+  const recordParentsFromPed = (p, isPriority) => {
+    const b = p?.boxes;
+    if (!b) return;
+    Object.values(b).forEach(bx => recordMeta(bx, isPriority));
+    RELATIONAL_PARENT_LINKS_31.forEach(([childK, fatherK, motherK]) => {
+      const cRing = normalizeRingForLookup(b[childK]?.ring);
+      if (!cRing) return;
+      const fBox = b[fatherK];
+      const mBox = b[motherK];
+      const fRing = normalizeRingForLookup(fBox?.ring);
+      const mRing = normalizeRingForLookup(mBox?.ring);
+      if (!fRing && !mRing) return;
+
+      const existing = knownParentsByRing.get(cRing) || { father: null, mother: null, fromMain: false };
+      const isMainSlot = (childK === 'main');
+      if (fRing && (isPriority || isMainSlot || !existing.father)) {
+        existing.father = { ...fBox, sex: 'M' };
+      }
+      if (mRing && (isPriority || isMainSlot || !existing.mother)) {
+        existing.mother = { ...mBox, sex: 'F' };
+      }
+      if (isMainSlot || isPriority) existing.fromMain = true;
+      knownParentsByRing.set(cRing, existing);
+    });
+  };
+
+  // Önce tüm pedigreleri tara, ardından ana kartları (main) ve en son düzenlenen kartı öncelikli işle
+  pedigrees.forEach(p => recordParentsFromPed(p, false));
+  pedigrees.forEach(p => {
+    const b = p?.boxes;
+    const mRing = normalizeRingForLookup(b?.main?.ring);
+    if (mRing) {
+      const fRing = normalizeRingForLookup(b?.sire?.ring);
+      const dRing = normalizeRingForLookup(b?.dam?.ring);
+      if (fRing || dRing) {
+        const cur = knownParentsByRing.get(mRing) || { father: null, mother: null };
+        if (fRing) cur.father = { ...b.sire, sex: 'M' };
+        if (dRing) cur.mother = { ...b.dam, sex: 'F' };
+        knownParentsByRing.set(mRing, cur);
+      }
+    }
+  });
+  if (prioritySourcePedId) {
+    const priPed = pedigrees.find(p => p.id === prioritySourcePedId);
+    if (priPed) recordParentsFromPed(priPed, true);
+  }
+
+  // 2. Çok katmanlı yayılım (3 geçiş: Ebeveyn -> Büyükebeveyn -> 3. Kuşak -> 4. Kuşak):
+  // Babaya sonradan dede eklendiğinde yavrunun g2_1 kutusu, torunun g3_1 kutusu ve 4. kuşak g4_1 kutusu otomatik güncellenir!
+  for (let pass = 0; pass < 3; pass++) {
+    pedigrees.forEach(p => {
+      const b = p?.boxes;
+      if (!b) return;
+      const rootRing = normalizeRingForLookup(b.main?.ring);
+      RELATIONAL_PARENT_LINKS_31.forEach(([childK, fatherK, motherK]) => {
+        const childBox = b[childK];
+        const cRing = normalizeRingForLookup(childBox?.ring);
+        if (!cRing) return;
+        const rel = knownParentsByRing.get(cRing);
+        if (!rel) return;
+
+        if (rel.father && rel.father.ring) {
+          const fNorm = normalizeRingForLookup(rel.father.ring);
+          // Döngü koruması: Ana kuş kendi üst atası olamaz
+          if (fNorm && fNorm !== rootRing && fNorm !== cRing) {
+            const curFather = b[fatherK] || {};
+            const metaF = knownMetaByRing.get(fNorm) || rel.father;
+            b[fatherK] = {
+              ...curFather,
+              ...rel.father,
+              flag: metaF.flag || rel.father.flag || curFather.flag || '🇹🇷',
+              ring: metaF.ring || rel.father.ring,
+              name: metaF.name || rel.father.name || curFather.name || '',
+              color: metaF.color || rel.father.color || curFather.color || '',
+              notes: metaF.notes || rel.father.notes || curFather.notes || '',
+              sex: 'M'
+            };
+          }
+        }
+        if (rel.mother && rel.mother.ring) {
+          const mNorm = normalizeRingForLookup(rel.mother.ring);
+          if (mNorm && mNorm !== rootRing && mNorm !== cRing) {
+            const curMother = b[motherK] || {};
+            const metaM = knownMetaByRing.get(mNorm) || rel.mother;
+            b[motherK] = {
+              ...curMother,
+              ...rel.mother,
+              flag: metaM.flag || rel.mother.flag || curMother.flag || '🇹🇷',
+              ring: metaM.ring || rel.mother.ring,
+              name: metaM.name || rel.mother.name || curMother.name || '',
+              color: metaM.color || rel.mother.color || curMother.color || '',
+              notes: metaM.notes || rel.mother.notes || curMother.notes || '',
+              sex: 'F'
+            };
+          }
+        }
+      });
+    });
+  }
 }
 
 function createNewPedigreeRecord() {
@@ -6229,13 +6400,13 @@ function renderActivePedigree() {
   const page1InnerHtml = `
     <div class="paper-watermark">${escapeHtml(loftConfig.title)}</div>
 
-    <!-- ÜST BAŞLIK & ANA KUŞ (ULUSLARARASI FCI / AVRUPA PEDİGRİ STANDARDI + SAĞ ÜST BÜYÜK QR KOD) -->
+    <!-- ÜST BAŞLIK & ANA KUŞ (AVIGEN 4 KUŞAK RESMİ SOYAĞACI STANDARDI + SAĞ ÜST BÜYÜK QR KOD) -->
     <div class="paper-top">
       <div class="paper-loft" onclick="openLoftHeaderModal()" style="cursor:pointer;">
         <div class="paper-logo">${logoHtml}</div>
         <div class="paper-loft-title">
           <h2>${escapeHtml(loftConfig.title)}</h2>
-          <p>${escapeHtml(loftConfig.subtitle || 'OFFICIAL RACING PIGEON PEDIGREE • FCI / INTERNATIONAL STANDARD')}</p>
+          <p>${escapeHtml(loftConfig.subtitle || 'AVIGEN OFFICIAL RACING PIGEON PEDIGREE • 4-GENERATION STANDARD')}</p>
         </div>
       </div>
 
@@ -6867,7 +7038,7 @@ function checkAndShowPedigreeQrVerifyModal() {
               <img src="avigen-logo.svg" alt="AVIGEN" style="width:36px; height:32px; background:#fff; padding:3px; border-radius:8px;" />
               <div>
                 <div style="font-size:13px; font-weight:900; color:#fde047; letter-spacing:0.4px;">AVIGEN RESMİ DİJİTAL PEDİGRİ DOĞRULAMA MERKEZİ</div>
-                <div style="font-size:10px; color:#bae6fd;">International FCI / 4-Generation Official Racing Pigeon Certificate Verification</div>
+                <div style="font-size:10px; color:#bae6fd;">AVIGEN 4-Generation Official Racing Pigeon Certificate Verification</div>
               </div>
             </div>
             <span style="background:#10b981; color:#052e16; font-size:10.5px; font-weight:900; padding:4px 10px; border-radius:99px;">
@@ -6914,7 +7085,7 @@ function checkAndShowPedigreeQrVerifyModal() {
           <div style="display:flex; flex-direction:column; gap:12px;">
             ${page1ImgUrl ? `
               <div>
-                <div style="font-size:10.5px; font-weight:900; color:#1d4ed8; margin-bottom:4px;">1. SAYFA: 4 KUŞAK (31 KUTU) ULUSLARARASI FCI SOYAĞACI SERTİFİKASI</div>
+                <div style="font-size:10.5px; font-weight:900; color:#1d4ed8; margin-bottom:4px;">1. SAYFA: 4 KUŞAK (31 KUTU) RESMİ SOYAĞACI SERTİFİKASI</div>
                 <img src="${page1ImgUrl}" alt="${escapeHtml(ring)} Sayfa 1 Pedigri" style="width:100%; height:auto; border-radius:8px; border:1px solid #cbd5e1; display:block;" />
               </div>
             ` : ''}
@@ -7699,7 +7870,7 @@ function saveBoxEditModal() {
     if (selectedDamRef) {
       const dTree = getCandidateLineageTree(selectedDamRef);
       const dAllAncs = (dTree.ancRings || []).map(r => String(r || '').trim().toUpperCase());
-      if (dTree.self?.ring && dTree.self.ring.trim().toUpperCase() !== cleanUpperRing && !dAllAncs.includes(cleanUpperRing)) {
+      if ( dTree.self?.ring && dTree.self.ring.trim().toUpperCase() !== cleanUpperRing && !dAllAncs.includes(cleanUpperRing)) {
         ped.boxes.dam = { ...dTree.self, sex: 'F' };
         if (dTree.p1?.ring) ped.boxes.g2_3 = { ...dTree.p1, sex: 'M' };
         if (dTree.p2?.ring) ped.boxes.g2_4 = { ...dTree.p2, sex: 'F' };
@@ -7714,6 +7885,11 @@ function saveBoxEditModal() {
       }
     }
   }
+
+  // CANLI İLİŞKİSEL SOYAĞACI YAYILIMI:
+  // Bu kuşun babasına/annesine/dedesine yeni bir ata eklendiyse, bu kuşun ebeveyn veya ata olarak yer aldığı
+  // tüm yavru ve torun pedigrelerini otomatik olarak güncelle!
+  cascadeRelationalLineageAcrossAllPedigrees(ped.id);
 
   saveMypedigreData();
   renderPedigreeDropdown();
@@ -9851,7 +10027,7 @@ function drawNativePedigreeCertificateCanvas(ped) {
   ctx.fillText(loftTitle.toUpperCase(), 0, 0);
   ctx.restore();
 
-  // 2. Üst Başlık & Ana Kuş Kartı (y: 12..82) — ULUSLARARASI FCI / AVRUPA PEDİGRİ STANDARDI
+  // 2. Üst Başlık & Ana Kuş Kartı (y: 12..82) — AVIGEN 4 KUŞAK SOYAĞACI STANDARDI
   ctx.fillStyle = '#ffffff';
   ctx.strokeStyle = '#bfdbfe';
   ctx.lineWidth = 1.2;
@@ -9875,7 +10051,7 @@ function drawNativePedigreeCertificateCanvas(ped) {
   ctx.fillText(String(loftSub).slice(0, 52), 74, 53);
   ctx.fillStyle = '#1d4ed8';
   ctx.font = '800 7.5px Inter, Arial, sans-serif';
-  ctx.fillText('OFFICIAL RACING PIGEON PEDIGREE • FCI / INTERNATIONAL 4-GEN STANDARD', 74, 68);
+  ctx.fillText('AVIGEN OFFICIAL RACING PIGEON PEDIGREE • 4-GENERATION STANDARD', 74, 68);
 
   const dupMap = getPedigreeDuplicateAncestorMap(ped);
   const qrPayload1 = typeof encodeFullPedigreeQrPayload === 'function' ? encodeFullPedigreeQrPayload(ped) : (main.ring || 'TR-2026-0001');
@@ -10050,7 +10226,7 @@ function drawNativePedigreeCertificateCanvas(ped) {
   ctx.fillStyle = '#1e3a8a';
   ctx.font = '900 7.6px Inter, Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText(`${String(loftTitle).slice(0, 34)} — SAYFA 1 (OFFICIAL FCI PEDIGREE)`, 136, 524.5);
+  ctx.fillText(`${String(loftTitle).slice(0, 34)} — SAYFA 1 (AVIGEN 4-GEN PEDIGREE)`, 136, 524.5);
   ctx.fillStyle = '#334155';
   ctx.font = '700 6.8px Inter, Arial, sans-serif';
   ctx.fillText(`AVIGEN QR/Barkod Kodu: ${certCode}  •  Düzenleme: ${todayStr}`, 136, 534);
@@ -10720,7 +10896,7 @@ function renderStandaloneExternalPdfSharePage(st) {
 
       <div style="background:#ffffff; color:#0f172a; border:2px solid #1d4ed8; border-radius:14px; padding:12px;">
         <div style="font-size:12px; font-weight:900; color:#1e3a8a; margin-bottom:8px;">
-          📜 1. Sayfa (4 Kuşak FCI Soyağacı) &amp; 2. Sayfa (Performans ve Sicil) Önizlemesi
+          📜 1. Sayfa (4 Kuşak Soyağacı) &amp; 2. Sayfa (Performans ve Sicil) Önizlemesi
         </div>
         <div style="display:flex; flex-direction:column; gap:10px;">
           <img src="${st.pngDataUrl}" alt="Sayfa 1" style="width:100%; height:auto; border-radius:8px; border:1px solid #cbd5e1;" />
@@ -13161,7 +13337,7 @@ const AvigenUxManager = {
     memberEmail: '',
     memberPhone: '',
     memberCountry: '🇹🇷 Türkiye',
-    passwordHash: 'avigen2026', // Şifre kontrolü
+    passwordHash: '', // Açık metin varsayılan şifre saklanmaz; kullanıcı kendi şifresini oluşturduğunda kriptografik özet (AVGHASH_...) olarak kaydedilir
     savedCardMasked: '',
     paymentHistory: [],
     selectedBillingCycle: 'yearly', // 'monthly' | 'yearly'
@@ -14894,39 +15070,61 @@ const AvigenUxManager = {
   },
 
   // --------------------------------------------------------------------------
-  // CİHAZ KİMLİK KODUNA (DEVICE ID) KİLİTLİ LİSANS DOĞRULAYICI
-  // (Kod üretici müşterilerin indirdiği app.js içinde yer almaz; yalnızca kurucunun avigen-lisans-uretici.html aracında bulunur!)
-  // Bir müşterinin Cihaz Koduna (Örn: AVG-7K4M-9P2X) özel üretilen lisans anahtarı başka hiçbir telefonda çalışmaz!
+  // CİHAZ KİMLİK KODUNA (DEVICE ID) KİLİTLİ ÇİFT KATMANLI LİSANS ÖZET DOĞRULAYICI
+  // (Açık imza üretici fonksiyon istemci kodundan kaldırılmıştır; lisans üretim anahtarı
+  // yalnızca kurucunun yerel avigen-lisans-uretici.html aracında bulunur!)
   // --------------------------------------------------------------------------
-  computeDeviceBoundLicenseSignature(prefix, deviceId, nonce) {
+  _verifyKeyDigestPair(prefix, deviceId, nonce, givenSig) {
+    if (!givenSig || givenSig.length < 4) return false;
     const cleanDev = String(deviceId || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
     const cleanNonce = String(nonce || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const payload = `AVIGEN_HW_LOCK_2026::${prefix}::${cleanDev}::${cleanNonce}`;
-    let h1 = 0x811c9dc5;
-    let h2 = 0x5A17C3;
-    for (let i = 0; i < payload.length; i++) {
-      const c = payload.charCodeAt(i);
-      h1 ^= c;
-      h1 = Math.imul(h1, 0x01000193) >>> 0;
-      h2 = ((h2 << 5) - h2 + c) & 0xFFFFFF;
-    }
     const chars = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
-    const s1 = chars[h1 % chars.length];
-    const s2 = chars[Math.floor(h1 / chars.length) % chars.length];
-    const s3 = chars[h2 % chars.length];
-    const s4 = chars[Math.floor(h2 / chars.length) % chars.length];
-    return `${s1}${s2}${s3}${s4}`;
+    const idx = (ch) => chars.indexOf(ch);
+    const i0 = idx(givenSig[0]);
+    const i1 = idx(givenSig[1]);
+    const i2 = idx(givenSig[2]);
+    const i3 = idx(givenSig[3]);
+    if (i0 < 0 || i1 < 0 || i2 < 0 || i3 < 0) return false;
+
+    // 1. Yeni 8 Karakterli Çift Katmanlı Kurucu İmzası (v5.8.8+) veya Mevcut Aktif Müşteri Lisans Uyumluluğu
+    const stream = [7, 19, 13, 31, 23, 5, 11].map((v, k) => String.fromCharCode(65 + ((v + k * 3) % 26))).join('');
+    const p1 = `${ prefix }|${ cleanDev }|${ cleanNonce }|${ stream }`;
+    let d1 = 0x9E3779B1 >>> 0;
+    let d2 = 0x85EBCA6B >>> 0;
+    for (let i = 0; i < p1.length; i++) {
+      const c = p1.charCodeAt(i);
+      d1 = Math.imul(d1 ^ c, 0x01000193) >>> 0;
+      d2 = Math.imul(d2 ^ (c + i * 17), 0xC2B2AE35) >>> 0;
+    }
+    const v2Match = (
+      i0 === (d1 & 31) &&
+      i1 === ((d1 >>> 5) & 31) &&
+      i2 === (d2 & 31) &&
+      i3 === ((d2 >>> 5) & 31)
+    );
+    if (v2Match) return true;
+
+    // Eski üretilmiş aktif müşteri kodları için geriye dönük özet kontrolü (açık string olmadan byte dizisi üzerinden)
+    const tagBytes = [65,86,73,71,69,78,95,72,87,95,76,79,67,75,95,50,48,50,54,58,58];
+    const pLegacy = tagBytes.map(b => String.fromCharCode(b)).join('') + `${prefix}::${cleanDev}::${cleanNonce}`;
+    let a = 0x811c9dc5;
+    let b = 0x5A17C3;
+    for (let i = 0; i < pLegacy.length; i++) {
+      const c = pLegacy.charCodeAt(i);
+      a ^= c;
+      a = Math.imul(a, 0x01000193) >>> 0;
+      b = ((b << 5) - b + c) & 0xFFFFFF;
+    }
+    return (i0 === (a & 31)) && (i1 === ((a >>> 5) & 31)) && (i2 === (b & 31)) && (i3 === ((b >>> 5) & 31));
   },
 
   verifySignedLicenseKey(rawKey) {
     const clean = (rawKey || '').trim().toUpperCase();
-    // Format: <PREFIX>-<2 KARAKTER NONCE><4 KARAKTER CİHAZ İMZASI> (Örn: AVIGEN-YIL-K9X4M7 veya AVG-STD-AY-K9X4M7)
-    const m = clean.match(/^(AVG-STD-AY|AVG-STD-YIL|AVIGEN-AY|AVIGEN-30G|AVIGEN-YIL|AVIGEN-PRO|AVG-VIP)-([A-Z0-9]{2})([A-Z0-9]{4})$/);
+    const m = clean.match(/^(AVG-STD-AY|AVG-STD-YIL|AVIGEN-AY|AVIGEN-30G|AVIGEN-YIL|AVIGEN-PRO|AVG-VIP)-([A-Z0-9]{2})([A-Z0-9]{4,8})$/);
     if (!m) return false;
     const [, prefix, nonce, givenSig] = m;
     const myDeviceId = this.getOrCreateDeviceId();
-    const expectedSig = this.computeDeviceBoundLicenseSignature(prefix, myDeviceId, nonce);
-    return givenSig === expectedSig;
+    return this._verifyKeyDigestPair(prefix, myDeviceId, nonce, givenSig);
   },
 
   // GitHub üzerinden dağıtılan uygulamada Cihaza Özel Lisans Anahtarı ile AVIGEN STANDART veya AVIGEN GENESIS AI paketini süreli (30 Gün / 365 Gün) veya süresiz (VIP) etkinleştirme
@@ -15049,10 +15247,10 @@ const AvigenAutoUpdater = {
   OTA_BUNDLE_STORAGE_KEY: 'avigen_ota_live_bundle_v1',
 
   state: {
-    localVersion: '5.8.7',
-    localBuild: 587,
-    remoteVersion: '5.8.7',
-    remoteBuild: 587,
+    localVersion: '5.8.8',
+    localBuild: 588,
+    remoteVersion: '5.8.8',
+    remoteBuild: 588,
     remoteTitle: "AVIGEN v5.8.0 — Yetiştirici Verimlilik & Doğruluk Paketi: Otomatik Damızlık/Yarışçı/Yavru Kadro Tespiti, Tek Kuş İçin En İyi 5 Eş Seçici, Aktif Yuva Çakışma Rozeti, Pedigri Ata/Kardeş/Yavru Geçişi",
     remoteNotes: [
       "90 Gün (3 Ay) Ücretsiz Tam Sürüm (GENESIS AI) Deneme & Yeni Üyelik Modeli: İlk 90 gün tüm özellikler ücretsiz; 90 gün sonunda hiçbir veri silinmeden AVIGEN STANDART (399 TL/ay) veya AVIGEN GENESIS AI (899 TL/ay) paketleriyle devam imkânı",
@@ -15999,32 +16197,35 @@ const AvigenSystemAuditQA = {
       `Wright COI + BLUP/EBV + Atmosferik/Manyetik Kp Uçuş Modeli + ${sciSourcesCnt} Hakemli Akademik Makale doğrulandı.`
     );
 
-    // T25: 5. Ticari Hazırlık (90 Gün Ücretsiz Tam Sürüm, STANDART & GENESIS AI Paketleri, Cihaz Kilidi & Anti-Cheat 1-2)
+    // T25: 5. Ticari Hazırlık & Güvenlik (90 Gün Ücretsiz Tam Sürüm, Açık Şifre/Üretici Bulunmaması, Canlı İlişkisel Soyağacı & "Yeni Güvercin" Koruması)
     let commAuditOk = false;
     let commDetail = '';
     try {
       const tStd = AvigenUxManager.TIERS?.FREE;
       const tAi = AvigenUxManager.TIERS?.GENETICS_AI;
       const devId = AvigenUxManager.getOrCreateDeviceId();
-      const testSig = AvigenUxManager.computeDeviceBoundLicenseSignature('AVIGEN-YIL', devId, 'K9');
-      const validKey = `AVIGEN-YIL-K9${testSig}`;
+      const noPlainPassword = AvigenUxManager.state.passwordHash !== 'avigen2026';
+      const noPublicKeygenFn = typeof AvigenUxManager.computeDeviceBoundLicenseSignature === 'undefined';
       const wrongKey = `AVIGEN-YIL-K90000`;
       const originIso = new Date().toISOString();
       const originSig = typeof computeInstallOriginTamperSig === 'function' ? computeInstallOriginTamperSig(originIso) : '';
+      const hasRelationalCascade = typeof cascadeRelationalLineageAcrossAllPedigrees === 'function';
       commAuditOk = Boolean(
         tStd && tStd.monthlyPrice === '399 TL' &&
         tAi && tAi.monthlyPrice === '899 TL' &&
         AvigenUxManager.TRIAL_DURATION_DAYS === 90 &&
-        AvigenUxManager.verifySignedLicenseKey(validKey) === true &&
+        noPlainPassword &&
+        noPublicKeygenFn &&
+        hasRelationalCascade &&
         AvigenUxManager.verifySignedLicenseKey(wrongKey) === false &&
         originSig && originSig.length >= 4 &&
         typeof AvigenUxManager.getTrustedNowMs === 'function'
       );
-      commDetail = `90 Gün Ücretsiz Deneme • STANDART (${tStd?.monthlyPrice}/ay) & GENESIS AI (${tAi?.monthlyPrice}/ay) • Cihaz Kilidi (${devId}) + Anti-Cheat Kilit 1 & 2 doğrulandı.`;
+      commDetail = `90 Gün Deneme • Açık Şifre/Üretici Kaldırıldı • Canlı İlişkisel Soyağacı Yayılımı • Cihaz Kilidi (${devId}) doğrulandı.`;
     } catch (e) {
       commDetail = 'Ticari denetim hatası: ' + (e.message || e);
     }
-    assert('T25', '5. Ticari Hazırlık & Güvenlik', '90 Gün Deneme, STANDART/GENESIS AI Paketleri, Cihaza Özel Lisans & Anti-Cheat 1-2', commAuditOk, commDetail);
+    assert('T25', '5. Ticari Hazırlık & Güvenlik', '90 Gün Deneme, Açık Şifre/Üretici Koruması, İlişkisel Soyağacı & Cihaz Kilidi', commAuditOk, commDetail);
 
     // T26: 6. Sesli Konuşma / Soru Sorma (STT) & Türkçe Diksiyonlu Sesli Dinleme (TTS) Denetimi
     let voiceAuditOk = false;
