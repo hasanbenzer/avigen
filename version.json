@@ -1,11 +1,12 @@
 {
-  "version": "5.8.6",
-  "build": 586,
+  "version": "5.8.7",
+  "build": 587,
   "releaseDate": "2026-11-29",
-  "title": "AVIGEN v5.8.6 — 1-Dokunuş Toplu Kümes Aşılama & Sağlık Kürü Modülü",
+  "title": "AVIGEN v5.8.7 — Antrenmana Katılan Kuşlar Yoklama Filtresi & Kaymayan Sabit Buton Düzeni",
   "notes": [
-    "💉 1-Dokunuş Toplu Aşı & Kür: Ana sayfa Sabah Bakıcı Özeti ve Kuşlarım ekranındaki '💉 Toplu Aşı' butonuyla PMV-1 (Veba), Salmonella, Çiçek, Triko/Solunum ve İç-Dış Parazit aşılarını tek tuşla Tüm Kümes, Yavrular, Yarışçılar veya Damızlıklara uygulama",
-    "☑️ Hariç Tutulan Kuş Seçimi & Otomatik Tekrar Hatırlatması: O gün aşılanmayan kuşların tikini kaldırarak hariç tutabilme, aşıyı kuşların pedigrisine işleme ve 14 gün / 1 ay / 6 ay / 1 yıl sonrasına otomatik tekrar hatırlatması kurma"
+    "🦅 Sadece Antrenmana Katılan Kuşların Yoklaması: Yoklama ekranı artık yalnızca Aktif Antrenman/Uçuş kaydına katılan kuşları (veya Yuvada yatanlar ve Revirdekiler hariç uçan Yarışçı/Yavru grubunu) listeler; uçmayan kuşun tiki kaldırılabilir",
+    "📐 Kaymayan Sabit Buton ve Kuş Kartı Düzeni: Kuşlarım arama çubuğu, 5x2 kategori filtre ızgarası, Sabah Bakıcı Özeti ve Yoklama butonları sabit genişlikli grid yapısına alındı; tıklama anında ekran veya buton kayması tamamen giderildi",
+    "📊 Kuş Kartına Dokununca Bilgi Profili: Kuş kartının sol bilgi alanına dokunulduğunda doğrudan Performans, Soy & Sicil Bilgi Kartı açılır"
   ],
   "apkUrl": "https://github.com/hasanbenzer/avigen/releases/download/v1.0.0/AVIGEN.apk",
   "webUrl": "https://hasanbenzer.github.io/avigen/"

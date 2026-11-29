@@ -1847,17 +1847,20 @@ function renderHomeMorningBriefingCard() {
   box.style.display = 'block';
   box.innerHTML = `
     <div class="ios-card" style="padding:7px 10px; border-left:4px solid #059669; background:linear-gradient(135deg, var(--ios-card) 0%, rgba(16,185,129,0.06) 100%);">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px; cursor:pointer;" onclick="toggleHomeMorningBriefing()">
-        <div style="display:flex; align-items:center; gap:5px; min-width:0; flex:1;">
-          <span style="font-size:13px;">🧹💧</span>
+      <div style="display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px; cursor:pointer;" onclick="toggleHomeMorningBriefing()">
+        <div style="display:flex; align-items:center; gap:5px; min-width:0; overflow:hidden;">
+          <span style="font-size:13px; flex-shrink:0;">🧹💧</span>
           <span style="font-size:10.3px; font-weight:900; color:var(--ios-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Sabah Bakıcı Özeti • ${phaseBadge}</span>
         </div>
-        <div style="display:flex; align-items:center; gap:4px; flex-shrink:0; flex-wrap:wrap;">
-          ${keeperChips.slice(0, 2).join('')}
-          <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.4px; font-weight:900; color:#047857; border-color:#6ee7b7; background:#ecfdf5;" onclick="event.stopPropagation(); openBulkVaccinationModal();" title="1-Dokunuş Toplu Kümes Aşı &amp; Sağlık Kürü Kaydı">
+        <div style="display:flex; align-items:center; gap:4px; flex-shrink:0; white-space:nowrap;">
+          ${keeperChips.slice(0, 1).join('')}
+          <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 7px; font-size:8.5px; font-weight:900; color:#047857; border-color:#6ee7b7; background:#ecfdf5; white-space:nowrap;" onclick="event.stopPropagation(); openBulkVaccinationModal();" title="1-Dokunuş Toplu Kümes Aşı &amp; Sağlık Kürü Kaydı">
             💉 Toplu Aşı
           </button>
-          <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.6px; font-weight:900;">
+          <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 7px; font-size:8.5px; font-weight:900; color:#b45309; border-color:#fcd34d; background:#fffbeb; white-space:nowrap;" onclick="event.stopPropagation(); openQuickFlockRollCallModal();" title="Antrenman &amp; Uçuş Sonrası Hızlı Yoklama">
+            🦅 Yoklama
+          </button>
+          <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 7px; font-size:8.6px; font-weight:900; white-space:nowrap;">
             ${isHomeMorningBriefingExpanded ? '▴ Gizle' : '▾ Yem & Suluk'}
           </button>
         </div>
@@ -3723,16 +3726,16 @@ function renderLoftBirdsDirectory() {
 
   const filterChips = document.querySelectorAll('#loftFilterChips .sub-pill');
   const chipLabels = [
-    `🏠 Kümesim (${cntAll})`,
+    `🏠 Kümes (${cntAll})`,
     `♂ Erkek (${cntMale})`,
     `♀ Dişi (${cntFemale})`,
     `Damızlık (${cntBreeder})`,
     `Yarışçı (${cntRacer})`,
     `Yavru (${cntYoung})`,
-    `🏆 Büyük Yarış (${cntGrandPrize})`,
-    `🏥 Revir/Dinlenme (${cntResting})`,
-    `🔴 Kayıp/Satıldı (${cntLostSold})`,
-    `📜 Soy Arşivi (${cntArchive})`
+    `🏆 Derby (${cntGrandPrize})`,
+    `🏥 Revir (${cntResting})`,
+    `🔴 Kayıp (${cntLostSold})`,
+    `📜 Arşiv (${cntArchive})`
   ];
   filterChips.forEach((chipEl, idx) => {
     if (chipLabels[idx]) chipEl.textContent = chipLabels[idx];
@@ -3919,38 +3922,38 @@ function renderLoftBirdsDirectory() {
       : (b.notes ? b.notes.split('\n')[0] : b.color);
 
     return `
-      <div class="bird-dir-card sex-${b.sex}" style="position:relative;">
-        <div class="dash-list-left" onclick="editBirdFromDirectory('${b.pedId}', '${b.slotKey}')" style="cursor:pointer;" title="Bilgileri düzenlemek için dokunun">
-          <div class="bird-mini-eye">${avatarHtml}</div>
-          <div style="min-width:0; flex:1;">
-            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+      <div class="bird-dir-card sex-${b.sex}" style="position:relative; display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px;">
+        <div class="dash-list-left" onclick="openQuickBirdProfileByRing('${escapeHtml(b.ring)}', event)" style="cursor:pointer; min-width:0;" title="Güvercinin Performans, Soy &amp; Sicil Profilini görmek için dokunun">
+          <div class="bird-mini-eye" style="flex-shrink:0;">${avatarHtml}</div>
+          <div style="min-width:0; flex:1; overflow:hidden;">
+            <div style="display:flex; align-items:center; gap:4px; flex-wrap:nowrap; overflow:hidden; white-space:nowrap;">
               <span class="bird-dir-ring">${b.flag} ${escapeHtml(b.ring)}</span>
               ${sexIcon}
-              <span class="gene-badge ${roleClass}" style="font-size:8px; padding:1px 5px;">${roleLabel}</span>
+              <span class="gene-badge ${roleClass}" style="font-size:8px; padding:1px 5px; flex-shrink:0;">${roleLabel}</span>
               ${perchBadgeHtml}
               ${offspringBadgeHtml}
               ${statusBadgeHtml}
               ${transferBadgeHtml}
               ${gpBadgeHtml}
             </div>
-            <div class="bird-dir-name">
+            <div class="bird-dir-name" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
               ${escapeHtml(b.name || 'İsimsiz Güvercin')} <span style="font-weight:500; color:var(--ios-subtext);">• ${escapeHtml(b.color)}</span>
             </div>
-            <div class="dash-list-sub" style="margin-top:1px;">
+            <div class="dash-list-sub" style="margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
               ${escapeHtml(parentsSummary)}${physSummary ? ` • ✋ ${escapeHtml(physSummary)}` : ''}
             </div>
           </div>
         </div>
 
-        <!-- TELEFONDA TEK ELLE KULLANIM İÇİN HIZLI BAKICI KISAYOLLARI + AÇILIR İŞLEM MENÜSÜ -->
-        <div class="bird-dir-actions" style="position:relative; display:flex; align-items:center; gap:4px;">
+        <!-- TELEFONDA TEK ELLE KULLANIM İÇİN KAYMAYAN SABİT BAKICI KISAYOLLARI + İŞLEMLER MENÜSÜ -->
+        <div class="bird-dir-actions" style="position:relative; display:flex; align-items:center; gap:4px; flex-shrink:0;">
           ${!b.isActiveLoftBird ? `
-            <button class="bird-mini-btn" style="border-color:#a7f3d0; background:#ecfdf5; color:#059669; font-weight:800; width:auto; padding:0 7px; font-size:9.5px;" onclick="toggleAncestorInMyLoft('${escapeHtml(b.ring)}', true)" title="Bu ata güvercin fiziksel olarak benim kümesimde de mevcut">🏠 Kümese Al</button>
+            <button class="bird-mini-btn" style="border-color:#a7f3d0; background:#ecfdf5; color:#059669; font-weight:800; width:auto; height:30px; padding:0 8px; font-size:9.5px; white-space:nowrap;" onclick="toggleAncestorInMyLoft('${escapeHtml(b.ring)}', true)" title="Bu ata güvercin fiziksel olarak benim kümesimde de mevcut">🏠 Kümese Al</button>
           ` : `
             <button type="button" class="bird-mini-btn" style="width:28px; height:30px; padding:0; font-size:12px; background:#f8fafc; border-color:#cbd5e1; border-radius:8px;" onclick="openBirdDossierModal('${escapeHtml(b.ring)}')" title="📋 Hızlı Sicil / Sağlık / Aşı Notu (${dCount} Kayıt)">📋</button>
             <button type="button" class="bird-mini-btn" style="width:28px; height:30px; padding:0; font-size:12px; background:#fffbeb; border-color:#fcd34d; border-radius:8px;" onclick="quickUpdateBirdStatusAndTransfer('${b.pedId}', '${b.slotKey}', '${escapeHtml(b.ring)}')" title="🔄 Hızlı Kümes Durumu / Revir / Satış / Kayıp">🔄</button>
           `}
-          <button type="button" class="bird-mini-btn" style="width:auto; height:30px; padding:0 9px; font-size:11px; font-weight:800; display:inline-flex; align-items:center; gap:4px; background:#eff6ff; border-color:#93c5fd; color:#0052cc; border-radius:8px;" onclick="toggleBirdActionPopup('${escapeHtml(b.ring)}', event)">
+          <button type="button" class="bird-mini-btn" style="width:auto; height:30px; padding:0 9px; font-size:11px; font-weight:800; display:inline-flex; align-items:center; gap:4px; background:#eff6ff; border-color:#93c5fd; color:#0052cc; border-radius:8px; white-space:nowrap;" onclick="toggleBirdActionPopup('${escapeHtml(b.ring)}', event)">
             <span>İşlemler</span>
             <span style="font-size:10px;">▾</span>
           </button>
@@ -4115,14 +4118,88 @@ function weanChicksAndResetNest(pairId) {
   }
 }
 
-// Uçuş & Antrenman Sonrası 1-Dokunuş Hızlı Yoklama Modalı (İnmeyen / Geç İnen / Revir İşaretle)
-function openQuickFlockRollCallModal() {
-  const grandPrizeMap = getGrandPrizeEnteredRingsMap();
-  const flyers = collectUniqueLoftBirds().filter(b =>
-    b.isActiveLoftBird &&
-    !grandPrizeMap.has(b.ring.toUpperCase()) &&
-    (b.roleCategory === 'RACER' || b.roleCategory === 'YOUNG')
+// ============================================================================
+// ANTRENMAN & UÇUŞ SONRASI HIZLI YOKLAMA MODALI (SADECE ANTRENMANA KATILAN KUŞLAR)
+// - Varsayılan olarak son / aktif Antrenman & Kümesüstü Uçuş kaydına katılan (sepetlenen) kuşları getirir.
+// - İsteğe göre "Sadece Uçan Yarışçılar" veya "Sadece Uçan Yavrular" (Yuvada yatanlar ve Revirde olanlar otomatik hariç!) seçilebilir.
+// - Tıklama anında arka planı yeniden çizмейerek hiçbir ekran/buton kayması yapmaz.
+// ============================================================================
+let _rollCallState = {
+  scope: 'ACTIVE_TRAINING', // 'ACTIVE_TRAINING' | 'FLYING_RACERS' | 'FLYING_YOUNG' | 'ALL_FLYERS'
+  excludedNormSet: new Set(),
+  markedStatusByRing: {},
+  dirty: false
+};
+
+function getLatestTrainingEventAndParticipants() {
+  if (typeof AvigenRaceTracker === 'undefined' || !Array.isArray(AvigenRaceTracker.events)) {
+    return { event: null, ringNormSet: new Set() };
+  }
+  // Önce Kümesüstü / Antrenman veya aktif (sonucu tamamlanmamış) yarış kaydına bak
+  const trainingEvents = AvigenRaceTracker.events.filter(ev =>
+    ev && Array.isArray(ev.entries) && ev.entries.length > 0 && ev.category !== 'GRAND_PRIZE'
   );
+  const activeEv = trainingEvents.find(ev => ev.category === 'LOFT_ENDURANCE' && ev.status !== 'COMPLETED')
+    || trainingEvents.find(ev => ev.status !== 'COMPLETED')
+    || trainingEvents.find(ev => ev.category === 'LOFT_ENDURANCE')
+    || trainingEvents[0]
+    || null;
+  const ringNormSet = new Set();
+  if (activeEv && Array.isArray(activeEv.entries)) {
+    activeEv.entries.forEach(en => {
+      const k = normalizeRingForLookup(en.ring);
+      if (k) ringNormSet.add(k);
+    });
+  }
+  return { event: activeEv, ringNormSet };
+}
+
+function getRollCallCandidatePool(scopeMode) {
+  const grandPrizeMap = getGrandPrizeEnteredRingsMap();
+  const nestedNormSet = getActiveNestRingNormSet(); // Yuvada (yumurtada/yavruda) yatan kuşlar antrenmana uçmaz!
+  const allBirds = collectUniqueLoftBirds();
+  const { event: trainEv, ringNormSet: trainSet } = getLatestTrainingEventAndParticipants();
+
+  // Temel uçabilir kuşlar: Aktif kümeste olan, Derby/OLR'ye verilmemiş, Yuvada yatmayan ve Revirde/Kayıp olmayan kuşlar
+  const eligibleFlyers = allBirds.filter(b => {
+    const rNorm = normalizeRingForLookup(b.ring);
+    if (!b.isActiveLoftBird) return false;
+    if (grandPrizeMap.has(b.ring.toUpperCase())) return false;
+    if (b.birdStatus === 'LOST' || b.birdStatus === 'SOLD') return false;
+    // Eğer kullanıcı bu yoklama oturumunda az önce Revir/Kayıp işaretlediyse satır listeden kaybolmasın!
+    const justMarked = Boolean(_rollCallState.markedStatusByRing[b.ring.toUpperCase()]);
+    if (!justMarked && b.birdStatus === 'RESTING') return false; // Revirdeki kuş antrenmana katılmaz
+    if (!justMarked && nestedNormSet.has(rNorm)) return false; // Yuvada yatan kuş antrenmana katılmaz
+    return true;
+  });
+
+  if (scopeMode === 'ACTIVE_TRAINING' && trainSet.size > 0) {
+    const inTraining = allBirds.filter(b => trainSet.has(normalizeRingForLookup(b.ring)));
+    if (inTraining.length > 0) {
+      return { birds: inTraining, label: trainEv ? `${trainEv.codeTitle} (${inTraining.length} Katılan Kuş)` : `Son Antrenman Kadrosu (${inTraining.length} Kuş)`, hasTrainingEvent: true };
+    }
+  }
+  if (scopeMode === 'FLYING_RACERS') {
+    const racers = eligibleFlyers.filter(b => b.roleCategory === 'RACER');
+    return { birds: racers, label: `Uçan Yarışçı Kadrosu (${racers.length} Kuş • Yuva/Revir Hariç)`, hasTrainingEvent: trainSet.size > 0 };
+  }
+  if (scopeMode === 'FLYING_YOUNG') {
+    const youngs = eligibleFlyers.filter(b => b.roleCategory === 'YOUNG');
+    return { birds: youngs, label: `Uçan Yavru Kadrosu (${youngs.length} Kuş • Yuva/Revir Hariç)`, hasTrainingEvent: trainSet.size > 0 };
+  }
+  const flyers = eligibleFlyers.filter(b => b.roleCategory === 'RACER' || b.roleCategory === 'YOUNG');
+  return { birds: flyers, label: `Uçan Yarışçı & Yavru Kadrosu (${flyers.length} Kuş • Yuva/Revir Hariç)`, hasTrainingEvent: trainSet.size > 0 };
+}
+
+function openQuickFlockRollCallModal(forceScope = '') {
+  const { ringNormSet: trainSet } = getLatestTrainingEventAndParticipants();
+  const defaultScope = forceScope || (trainSet.size > 0 ? 'ACTIVE_TRAINING' : 'FLYING_RACERS');
+  _rollCallState = {
+    scope: defaultScope,
+    excludedNormSet: new Set(),
+    markedStatusByRing: {},
+    dirty: false
+  };
 
   let modal = document.getElementById('avigenQuickRollCallModal');
   if (!modal) {
@@ -4133,51 +4210,150 @@ function openQuickFlockRollCallModal() {
     document.body.appendChild(modal);
   }
 
+  renderQuickFlockRollCallModalContent();
+  modal.style.display = 'flex';
+}
+
+function switchRollCallScope(newScope) {
+  _rollCallState.scope = newScope;
+  _rollCallState.excludedNormSet.clear();
+  renderQuickFlockRollCallModalContent();
+}
+
+function toggleRollCallParticipantInclude(ringVal) {
+  const norm = normalizeRingForLookup(ringVal);
+  if (_rollCallState.excludedNormSet.has(norm)) {
+    _rollCallState.excludedNormSet.delete(norm);
+  } else {
+    _rollCallState.excludedNormSet.add(norm);
+  }
+  renderQuickFlockRollCallModalContent();
+}
+
+function closeQuickFlockRollCallModal() {
+  const modal = document.getElementById('avigenQuickRollCallModal');
+  if (modal) modal.style.display = 'none';
+  if (_rollCallState.dirty) {
+    renderLoftBirdsDirectory();
+    renderHomeDashboard();
+    _rollCallState.dirty = false;
+  }
+}
+
+function renderQuickFlockRollCallModalContent() {
+  const modal = document.getElementById('avigenQuickRollCallModal');
+  if (!modal) return;
+  const searchVal = document.getElementById('rollCallSearchInput')?.value || '';
+
+  const { event: trainEv, ringNormSet: trainSet } = getLatestTrainingEventAndParticipants();
+  const currentPoolInfo = getRollCallCandidatePool(_rollCallState.scope);
+  const poolBirds = currentPoolInfo.birds;
+  const participatingCount = poolBirds.filter(b => !_rollCallState.excludedNormSet.has(normalizeRingForLookup(b.ring))).length;
+
+  const cntTrain = trainSet.size;
+  const cntRacers = getRollCallCandidatePool('FLYING_RACERS').birds.length;
+  const cntYoung = getRollCallCandidatePool('FLYING_YOUNG').birds.length;
+  const cntAllFly = getRollCallCandidatePool('ALL_FLYERS').birds.length;
+
   modal.innerHTML = `
-    <div style="background:#ffffff; width:100%; max-width:410px; max-height:88vh; display:flex; flex-direction:column; border-radius:16px; padding:14px; box-shadow:0 20px 45px rgba(15,23,42,0.3); border:1px solid #e2e8f0;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-        <div>
-          <div style="font-size:13px; font-weight:900; color:#0f172a;">🦅 Antrenman &amp; Uçuş Sonrası Hızlı Yoklama</div>
-          <div style="font-size:10px; color:#475569; margin-top:1px;">Uçan ${flyers.length} Yarışçı/Yavru • İnmeyen veya rahatsız kuşu tek dokunuşla işaretleyin</div>
-        </div>
-        <button type="button" onclick="document.getElementById('avigenQuickRollCallModal').style.display='none'" style="background:#f1f5f9; border:none; border-radius:50%; width:28px; height:28px; font-weight:900; color:#475569; cursor:pointer;">✕</button>
-      </div>
-      <input type="text" id="rollCallSearchInput" class="ios-input" placeholder="🔍 Halka son rakam (örn: 3033) veya isim filtrele..." oninput="filterQuickRollCallList(this.value)" style="margin-bottom:8px; padding:7px 10px; font-size:11.5px;" />
-      <div id="rollCallBirdsList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding-right:2px; margin-bottom:10px;">
-        ${flyers.map(b => `
-          <div class="roll-call-row" data-hay="${escapeHtml((b.ring + ' ' + b.name).toLowerCase())}" style="display:flex; justify-content:space-between; align-items:center; gap:6px; padding:6px 8px; border-radius:9px; border:1px solid #e2e8f0; background:${b.birdStatus === 'RESTING' ? '#fffbeb' : '#f8fafc'};">
-            <div style="min-width:0; flex:1;">
-              <div style="font-size:11px; font-weight:900; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${b.flag} ${escapeHtml(b.ring)} — ${escapeHtml(b.name)}</div>
-              <div style="font-size:9px; color:#64748b;">${b.roleCategory === 'YOUNG' ? '🐣 Yavru' : '🏁 Yarışçı'}${b.loftSection ? ' • ' + escapeHtml(b.loftSection) : ''}${b.perchNo ? ' (' + escapeHtml(b.perchNo) + ')' : ''}</div>
-            </div>
-            <div style="display:flex; gap:3px; flex-shrink:0;">
-              <button type="button" onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'ACTIVE', this)" style="padding:4px 6px; font-size:9px; font-weight:800; border-radius:6px; border:1px solid ${b.birdStatus === 'ACTIVE' ? '#16a34a' : '#cbd5e1'}; background:${b.birdStatus === 'ACTIVE' ? '#dcfce7' : '#fff'}; color:#166534; cursor:pointer;" title="Tam İndi / Sağlıklı">🟢 İndi</button>
-              <button type="button" onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'RESTING', this)" style="padding:4px 6px; font-size:9px; font-weight:800; border-radius:6px; border:1px solid ${b.birdStatus === 'RESTING' ? '#d97706' : '#cbd5e1'}; background:${b.birdStatus === 'RESTING' ? '#fef3c7' : '#fff'}; color:#b45309; cursor:pointer;" title="Yorgun / Sakat / Revire Al">🏥 Revir</button>
-              <button type="button" onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'LOST', this)" style="padding:4px 6px; font-size:9px; font-weight:800; border-radius:6px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; cursor:pointer;" title="Uçuştan Dönmedi / Kayıp">🔴 Kayıp</button>
-            </div>
+    <div style="background:#ffffff; width:100%; max-width:420px; max-height:90vh; display:flex; flex-direction:column; border-radius:16px; padding:14px; box-shadow:0 20px 45px rgba(15,23,42,0.32); border:1px solid #e2e8f0;">
+      <div style="display:grid; grid-template-columns:1fr auto; align-items:center; gap:8px; margin-bottom:8px;">
+        <div style="min-width:0;">
+          <div style="font-size:13px; font-weight:900; color:#0f172a;">🦅 Antrenman &amp; Uçuş Sonrası Yoklama</div>
+          <div id="rollCallSubtitleBar" style="font-size:9.8px; color:#047857; font-weight:800; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            ✅ ${escapeHtml(currentPoolInfo.label)} • Katılan: ${participatingCount} Kuş
           </div>
-        `).join('')}
+        </div>
+        <button type="button" onclick="closeQuickFlockRollCallModal()" style="background:#f1f5f9; border:none; border-radius:50%; width:28px; height:28px; font-weight:900; color:#475569; cursor:pointer; flex-shrink:0;">✕</button>
       </div>
-      <div style="display:grid; grid-template-columns:1fr 1fr; gap:7px;">
-        <button type="button" onclick="logTodayFlockTrainingComplete()" style="padding:9px; border-radius:10px; border:none; background:linear-gradient(135deg,#059669,#047857); color:#fff; font-size:11px; font-weight:900; cursor:pointer;">✅ Sabah Uçuşunu Sicile İşle</button>
-        <button type="button" onclick="document.getElementById('avigenQuickRollCallModal').style.display='none'" style="padding:9px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:11px; font-weight:800; cursor:pointer;">Kapat</button>
+
+      <!-- HANGİ GRUP ANTRENMANA ÇIKTI? (KAYMAYAN 2x2 SABİT IZGARALI SEÇİCİ) -->
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px; margin-bottom:8px;">
+        ${cntTrain > 0 ? `
+          <button type="button" onclick="switchRollCallScope('ACTIVE_TRAINING')" style="padding:6px 6px; font-size:9.8px; font-weight:900; border-radius:8px; border:1.5px solid ${_rollCallState.scope === 'ACTIVE_TRAINING' ? '#2563eb' : '#cbd5e1'}; background:${_rollCallState.scope === 'ACTIVE_TRAINING' ? '#eff6ff' : '#f8fafc'}; color:${_rollCallState.scope === 'ACTIVE_TRAINING' ? '#1d4ed8' : '#334155'}; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+            🧭 Son Antrenman (${cntTrain})
+          </button>
+        ` : ''}
+        <button type="button" onclick="switchRollCallScope('FLYING_RACERS')" style="padding:6px 6px; font-size:9.8px; font-weight:900; border-radius:8px; border:1.5px solid ${_rollCallState.scope === 'FLYING_RACERS' ? '#2563eb' : '#cbd5e1'}; background:${_rollCallState.scope === 'FLYING_RACERS' ? '#eff6ff' : '#f8fafc'}; color:${_rollCallState.scope === 'FLYING_RACERS' ? '#1d4ed8' : '#334155'}; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          🏁 Uçan Yarışçılar (${cntRacers})
+        </button>
+        <button type="button" onclick="switchRollCallScope('FLYING_YOUNG')" style="padding:6px 6px; font-size:9.8px; font-weight:900; border-radius:8px; border:1.5px solid ${_rollCallState.scope === 'FLYING_YOUNG' ? '#2563eb' : '#cbd5e1'}; background:${_rollCallState.scope === 'FLYING_YOUNG' ? '#eff6ff' : '#f8fafc'}; color:${_rollCallState.scope === 'FLYING_YOUNG' ? '#1d4ed8' : '#334155'}; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          🐣 Uçan Yavrular (${cntYoung})
+        </button>
+        <button type="button" onclick="switchRollCallScope('ALL_FLYERS')" style="padding:6px 6px; font-size:9.8px; font-weight:900; border-radius:8px; border:1.5px solid ${_rollCallState.scope === 'ALL_FLYERS' ? '#2563eb' : '#cbd5e1'}; background:${_rollCallState.scope === 'ALL_FLYERS' ? '#eff6ff' : '#f8fafc'}; color:${_rollCallState.scope === 'ALL_FLYERS' ? '#1d4ed8' : '#334155'}; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+          🦅 Tüm Uçanlar (${cntAllFly})
+        </button>
+      </div>
+
+      <div style="font-size:9.2px; color:#64748b; background:#f8fafc; border:1px solid #e2e8f0; border-radius:7px; padding:4px 8px; margin-bottom:7px;">
+        ℹ️ <strong>Damızlıklar, Aktif Yuvada Yatanlar ve Revirdeki kuşlar</strong> antrenmana katılmadığı için bu listede yer almaz. Bugün uçmayan kuşun solundaki ☑️ tikini kaldırabilirsiniz.
+      </div>
+
+      <input type="text" id="rollCallSearchInput" class="ios-input" value="${escapeHtml(searchVal)}" placeholder="🔍 Halka son rakam (örn: 3033) veya isim filtrele..." oninput="filterQuickRollCallList(this.value)" style="margin-bottom:8px; padding:7px 10px; font-size:11.5px;" />
+
+      <div id="rollCallBirdsList" style="flex:1; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding-right:2px; margin-bottom:10px;">
+        ${poolBirds.length === 0 ? `
+          <div style="text-align:center; padding:18px 10px; font-size:11px; color:#64748b;">
+            Bu grupta uçuşa katılan aktif güvercin bulunamadı.
+          </div>
+        ` : poolBirds.map(b => {
+          const rUp = b.ring.toUpperCase();
+          const rNorm = normalizeRingForLookup(b.ring);
+          const isExcluded = _rollCallState.excludedNormSet.has(rNorm);
+          const curSt = _rollCallState.markedStatusByRing[rUp] || b.birdStatus || 'ACTIVE';
+          const rowBg = isExcluded
+            ? '#f1f5f9'
+            : (curSt === 'LOST' ? '#fef2f2' : (curSt === 'RESTING' ? '#fffbeb' : '#f0fdf4'));
+          return `
+            <div class="roll-call-row" data-ring="${escapeHtml(rUp)}" data-hay="${escapeHtml((b.ring + ' ' + b.name).toLowerCase())}" style="display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px; padding:6px 8px; border-radius:9px; border:1px solid #cbd5e1; background:${rowBg}; opacity:${isExcluded ? '0.58' : '1'};">
+              <label style="display:flex; align-items:center; gap:6px; min-width:0; cursor:pointer;">
+                <input type="checkbox" ${!isExcluded ? 'checked' : ''} onchange="toggleRollCallParticipantInclude('${escapeHtml(b.ring)}')" style="width:15px; height:15px; accent-color:#059669; flex-shrink:0;" title="Bu kuş antrenmana katıldı mı?" />
+                <div style="min-width:0; flex:1; overflow:hidden;">
+                  <div style="font-size:10.8px; font-weight:900; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${b.flag} ${escapeHtml(b.ring)} — ${escapeHtml(b.name)}</div>
+                  <div style="font-size:8.8px; color:#475569; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                    ${isExcluded ? '⏸️ Bugün Antrenmana Katılmadı (Hariç)' : `${b.roleCategory === 'YOUNG' ? '🐣 Yavru' : '🏁 Yarışçı'}${b.loftSection ? ' • ' + escapeHtml(b.loftSection) : ''}${b.perchNo ? ' (' + escapeHtml(b.perchNo) + ')' : ''}`}
+                  </div>
+                </div>
+              </label>
+              <div style="display:grid; grid-template-columns:repeat(3, 52px); gap:3px; flex-shrink:0;">
+                <button type="button" class="rc-btn-active" ${isExcluded ? 'disabled' : ''} onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'ACTIVE', this)" style="padding:5px 0; font-size:8.8px; font-weight:900; text-align:center; border-radius:6px; border:1.5px solid ${!isExcluded && curSt === 'ACTIVE' ? '#16a34a' : '#cbd5e1'}; background:${!isExcluded && curSt === 'ACTIVE' ? '#dcfce7' : '#ffffff'}; color:#166534; cursor:pointer;">🟢 İndi</button>
+                <button type="button" class="rc-btn-resting" ${isExcluded ? 'disabled' : ''} onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'RESTING', this)" style="padding:5px 0; font-size:8.8px; font-weight:900; text-align:center; border-radius:6px; border:1.5px solid ${!isExcluded && curSt === 'RESTING' ? '#d97706' : '#cbd5e1'}; background:${!isExcluded && curSt === 'RESTING' ? '#fef3c7' : '#ffffff'}; color:#b45309; cursor:pointer;">🏥 Revir</button>
+                <button type="button" class="rc-btn-lost" ${isExcluded ? 'disabled' : ''} onclick="applyQuickRollCallMark('${escapeHtml(b.ring)}', 'LOST', this)" style="padding:5px 0; font-size:8.8px; font-weight:900; text-align:center; border-radius:6px; border:1.5px solid ${!isExcluded && curSt === 'LOST' ? '#dc2626' : '#fecaca'}; background:${!isExcluded && curSt === 'LOST' ? '#fee2e2' : '#ffffff'}; color:#dc2626; cursor:pointer;">🔴 Kayıp</button>
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+
+      <div style="display:grid; grid-template-columns:1.45fr 0.85fr; gap:7px;">
+        <button type="button" onclick="logTodayFlockTrainingComplete()" style="padding:10px 8px; border-radius:10px; border:none; background:linear-gradient(135deg,#059669,#047857); color:#fff; font-size:11px; font-weight:900; cursor:pointer; white-space:nowrap;">
+          ✅ ${participatingCount} Kuşun Uçuşunu Kaydet
+        </button>
+        <button type="button" onclick="closeQuickFlockRollCallModal()" style="padding:10px 8px; border-radius:10px; border:1px solid #cbd5e1; background:#f8fafc; color:#334155; font-size:11px; font-weight:800; cursor:pointer;">
+          Kapat
+        </button>
       </div>
     </div>
   `;
-  modal.style.display = 'flex';
+  if (searchVal) {
+    filterQuickRollCallList(searchVal);
+  }
 }
 
 function filterQuickRollCallList(q) {
   const clean = (q || '').trim().toLowerCase();
   document.querySelectorAll('#rollCallBirdsList .roll-call-row').forEach(row => {
     const hay = row.getAttribute('data-hay') || '';
-    row.style.display = (!clean || hay.includes(clean)) ? 'flex' : 'none';
+    row.style.display = (!clean || hay.includes(clean)) ? 'grid' : 'none';
   });
 }
 
 function applyQuickRollCallMark(ringVal, newStatus, btnEl) {
   const cleanRing = (ringVal || '').trim().toUpperCase();
   if (!cleanRing) return;
+  _rollCallState.markedStatusByRing[cleanRing] = newStatus;
+  _rollCallState.dirty = true;
+
   const todayStr = new Date().toLocaleDateString('tr-TR');
   pedigrees.forEach(p => {
     Object.values(p.boxes || {}).forEach(b => {
@@ -4188,10 +4364,13 @@ function applyQuickRollCallMark(ringVal, newStatus, btnEl) {
           b.transferInfo = `${todayStr} • Antrenman sonrası revir/dinlenme`;
         } else if (newStatus === 'LOST') {
           b.transferInfo = `${todayStr} • Antrenman uçuşunda inmedi (Kayıp)`;
+        } else {
+          b.transferInfo = '';
         }
       }
     });
   });
+
   if (newStatus === 'RESTING' || newStatus === 'LOST') {
     birdDossierList.unshift({
       id: 'dos_rc_' + Date.now(),
@@ -4200,37 +4379,58 @@ function applyQuickRollCallMark(ringVal, newStatus, btnEl) {
       category: newStatus === 'RESTING' ? 'Sağlık & Aşı' : 'Kümes Üstü Uçuş',
       icon: newStatus === 'RESTING' ? '🏥' : '🔴',
       title: newStatus === 'RESTING' ? 'Uçuş Sonrası Revir / Gözlem' : 'Antrenman Uçuşunda İnmeyen (Kayıp)',
-      detail: `${todayStr} hızlı kümes yoklamasında işaretlendi.`,
+      detail: `${todayStr} antrenman yoklamasında işaretlendi.`,
       date: getIsoDateDaysAgo(0),
       badgeColor: newStatus === 'RESTING' ? 'gene-gold' : 'gene-red'
     });
   }
   saveMypedigreData();
-  renderLoftBirdsDirectory();
-  renderHomeDashboard();
-  if (btnEl && btnEl.closest('.roll-call-row')) {
-    const row = btnEl.closest('.roll-call-row');
+
+  // ÖNEMLİ: Tıklama anında sayfayı yeniden çizip kaydırma/buton kayması yapma; sadece ilgili satırın buton renklerini yerinde güncelle!
+  const row = btnEl ? btnEl.closest('.roll-call-row') : null;
+  if (row) {
     row.style.background = newStatus === 'LOST' ? '#fef2f2' : (newStatus === 'RESTING' ? '#fffbeb' : '#f0fdf4');
+    const bAct = row.querySelector('.rc-btn-active');
+    const bRes = row.querySelector('.rc-btn-resting');
+    const bLst = row.querySelector('.rc-btn-lost');
+    if (bAct) {
+      bAct.style.borderColor = newStatus === 'ACTIVE' ? '#16a34a' : '#cbd5e1';
+      bAct.style.background = newStatus === 'ACTIVE' ? '#dcfce7' : '#ffffff';
+    }
+    if (bRes) {
+      bRes.style.borderColor = newStatus === 'RESTING' ? '#d97706' : '#cbd5e1';
+      bRes.style.background = newStatus === 'RESTING' ? '#fef3c7' : '#ffffff';
+    }
+    if (bLst) {
+      bLst.style.borderColor = newStatus === 'LOST' ? '#dc2626' : '#fecaca';
+      bLst.style.background = newStatus === 'LOST' ? '#fee2e2' : '#ffffff';
+    }
   }
 }
 
 function logTodayFlockTrainingComplete() {
   const todayStr = new Date().toLocaleDateString('tr-TR');
+  const poolInfo = getRollCallCandidatePool(_rollCallState.scope);
+  const participants = poolInfo.birds.filter(b => !_rollCallState.excludedNormSet.has(normalizeRingForLookup(b.ring)));
+  const returnedCnt = participants.filter(b => (_rollCallState.markedStatusByRing[b.ring.toUpperCase()] || b.birdStatus) === 'ACTIVE').length;
+  const revirCnt = participants.filter(b => (_rollCallState.markedStatusByRing[b.ring.toUpperCase()] || b.birdStatus) === 'RESTING').length;
+  const lostCnt = participants.filter(b => (_rollCallState.markedStatusByRing[b.ring.toUpperCase()] || b.birdStatus) === 'LOST').length;
+
+  const targetGroupCode = _rollCallState.scope === 'FLYING_YOUNG' ? 'ALL_YOUNG' : 'ALL_RACERS';
   birdDossierList.unshift({
     id: 'dos_flock_' + Date.now(),
-    ring: 'ALL_RACERS',
-    birdName: 'Tüm Yarışçı & Yavru Kadrosu',
+    ring: targetGroupCode,
+    birdName: `${poolInfo.label.split('(')[0].trim()} (${participants.length} Kuş)`,
     category: 'Kümes Üstü Uçuş',
     icon: '🦅',
-    title: `Sabah Kümes Üstü Uçuş & Yoklama Tamamlandı (${todayStr})`,
-    detail: 'Günlük antrenman uçuşu ve iniş yoklaması bakıcı tarafından tamamlandı.',
+    title: `Antrenman Uçuşu & Yoklama (${participants.length} Katıldı • ${returnedCnt} İndi${revirCnt ? ' • ' + revirCnt + ' Revir' : ''}${lostCnt ? ' • ' + lostCnt + ' Kayıp' : ''})`,
+    detail: `${todayStr} antrenman yoklaması tamamlandı. Katılan: ${participants.length} kuş.`,
     date: getIsoDateDaysAgo(0),
-    badgeColor: 'gene-blue'
+    badgeColor: lostCnt > 0 ? 'gene-red' : 'gene-blue'
   });
   saveMypedigreData();
-  renderHomeDashboard();
-  const modal = document.getElementById('avigenQuickRollCallModal');
-  if (modal) modal.style.display = 'none';
+  _rollCallState.dirty = true;
+  closeQuickFlockRollCallModal();
 }
 
 // ============================================================================
@@ -14849,10 +15049,10 @@ const AvigenAutoUpdater = {
   OTA_BUNDLE_STORAGE_KEY: 'avigen_ota_live_bundle_v1',
 
   state: {
-    localVersion: '5.8.6',
-    localBuild: 586,
-    remoteVersion: '5.8.6',
-    remoteBuild: 586,
+    localVersion: '5.8.7',
+    localBuild: 587,
+    remoteVersion: '5.8.7',
+    remoteBuild: 587,
     remoteTitle: "AVIGEN v5.8.0 — Yetiştirici Verimlilik & Doğruluk Paketi: Otomatik Damızlık/Yarışçı/Yavru Kadro Tespiti, Tek Kuş İçin En İyi 5 Eş Seçici, Aktif Yuva Çakışma Rozeti, Pedigri Ata/Kardeş/Yavru Geçişi",
     remoteNotes: [
       "90 Gün (3 Ay) Ücretsiz Tam Sürüm (GENESIS AI) Deneme & Yeni Üyelik Modeli: İlk 90 gün tüm özellikler ücretsiz; 90 gün sonunda hiçbir veri silinmeden AVIGEN STANDART (399 TL/ay) veya AVIGEN GENESIS AI (899 TL/ay) paketleriyle devam imkânı",
