@@ -205,7 +205,17 @@ const AvigenGenesisAI = {
   },
 
   ensureEngineCacheFresh() {
+    // PERFORMANS: Tüm kümes verisinden imza üretmek pahalıdır; aynı senkron işlem (tek ekran çizimi) içinde
+    // yalnızca bir kez hesaplanır. Bir sonraki işlemde veya invalidateEngineCache() çağrısında yeniden kontrol edilir.
+    if (this._sigCheckedThisTask && this._engineCache.signature) return;
     const sig = this.getDataSignature();
+    this._sigCheckedThisTask = true;
+    if (!this._sigTaskTimer) {
+      this._sigTaskTimer = setTimeout(() => {
+        this._sigCheckedThisTask = false;
+        this._sigTaskTimer = null;
+      }, 0);
+    }
     if (this._engineCache.signature !== sig) {
       this._engineCache = {
         signature: sig,
@@ -223,6 +233,8 @@ const AvigenGenesisAI = {
 
   invalidateEngineCache() {
     this._engineCache.signature = '';
+    this._sigCheckedThisTask = false;
+    if (typeof clearBreedingCandidatesMemo === 'function') clearBreedingCandidatesMemo();
     this.ensureEngineCacheFresh();
   },
 
@@ -1937,37 +1949,33 @@ const AvigenGenesisAI = {
 
   // Kümesteki Tüm Aktif Erkek × Dişi Kombinasyonlarını Tarayıp En Yüksek Uyumlu İlk 5 Çifti Döndürür
   // (Kullanıcının "Öneride Gösterme" olarak işaretlediği çiftler listeden gizlenir, ancak hiçbir çiftin bilimsel puanı değiştirilmez!)
-  getTopLoftBreedingPairs(limit = 5) {
+  // Tüm kümes taraması sonucu hazır mı? (Hazırsa ekranı dondurmadan anında gösterilebilir)
+  hasCachedTopLoftPairs() {
     this.ensureEngineCacheFresh();
     const curGoal = this.state.breedingTargetGoal || 'balanced';
-    if (Array.isArray(this._engineCache.topLoftPairs) && this._engineCache.topLoftPairsGoal === curGoal) {
-      return this._engineCache.topLoftPairs.slice(0, limit);
+    return Array.isArray(this._engineCache.topLoftPairs) && this._engineCache.topLoftPairsGoal === curGoal;
+  },
+
+  _buildTopLoftPairEntry(m, f) {
+    const rep = this.analyzeBreedingIntelligence(m.id, f.id, true);
+    if (rep.coi < 25 && rep.userFeedbackStatus !== 'REJECTED') {
+      return {
+        sire: m,
+        dam: f,
+        score: rep.totalScore,
+        coi: rep.coi,
+        userFeedbackStatus: rep.userFeedbackStatus,
+        reliability: rep.dataReliabilityPct,
+        summary: rep.commonAncestors.length
+          ? (rep.commonAncestorHasProof ? `Şampiyon Ortak Ata (%${rep.coi.toFixed(2)} Akrabalık)` : `Soy Bağlantılı (%${rep.coi.toFixed(2)} Akrabalık)`)
+          : `Tam Yabancı Kan (%0 Akrabalık • %${rep.heterosis} Dinçlik)`,
+        compLabel: `${rep.sireDistProf?.code || 'GENEL'} × ${rep.damDistProf?.code || 'GENEL'}`
+      };
     }
-    const { males, females } = getAllBreedingCandidates();
-    if (!males.length || !females.length) return [];
-    const mPool = males.slice(0, 60);
-    const fPool = females.slice(0, 60);
-    const pairs = [];
-    mPool.forEach(m => {
-      fPool.forEach(f => {
-        if (m.ring === f.ring) return;
-        const rep = this.analyzeBreedingIntelligence(m.id, f.id, true);
-        if (rep.coi < 25 && rep.userFeedbackStatus !== 'REJECTED') {
-          pairs.push({
-            sire: m,
-            dam: f,
-            score: rep.totalScore,
-            coi: rep.coi,
-            userFeedbackStatus: rep.userFeedbackStatus,
-            reliability: rep.dataReliabilityPct,
-            summary: rep.commonAncestors.length
-              ? (rep.commonAncestorHasProof ? `Şampiyon Ortak Ata (%${rep.coi.toFixed(2)} Akrabalık)` : `Soy Bağlantılı (%${rep.coi.toFixed(2)} Akrabalık)`)
-              : `Tam Yabancı Kan (%0 Akrabalık • %${rep.heterosis} Dinçlik)`,
-            compLabel: `${rep.sireDistProf?.code || 'GENEL'} × ${rep.damDistProf?.code || 'GENEL'}`
-          });
-        }
-      });
-    });
+    return null;
+  },
+
+  _finalizeTopLoftPairs(pairs, curGoal) {
     pairs.sort((a, b) => (b.score - a.score) || (b.reliability - a.reliability));
 
     // MÜKERRER ÖNLEME KURALI: Bir dişi (ve bir erkek) öneri listesinde yalnızca BİR KEZ yer alır;
@@ -1997,7 +2005,101 @@ const AvigenGenesisAI = {
 
     this._engineCache.topLoftPairs = uniquePairs;
     this._engineCache.topLoftPairsGoal = curGoal;
-    return this._engineCache.topLoftPairs.slice(0, limit);
+    return uniquePairs;
+  },
+
+  getTopLoftBreedingPairs(limit = 5) {
+    this.ensureEngineCacheFresh();
+    const curGoal = this.state.breedingTargetGoal || 'balanced';
+    if (Array.isArray(this._engineCache.topLoftPairs) && this._engineCache.topLoftPairsGoal === curGoal) {
+      return this._engineCache.topLoftPairs.slice(0, limit);
+    }
+    const { males, females } = getAllBreedingCandidates();
+    if (!males.length || !females.length) return [];
+    const mPool = males.slice(0, 60);
+    const fPool = females.slice(0, 60);
+    const pairs = [];
+    mPool.forEach(m => {
+      fPool.forEach(f => {
+        if (m.ring === f.ring) return;
+        const entry = this._buildTopLoftPairEntry(m, f);
+        if (entry) pairs.push(entry);
+      });
+    });
+    return this._finalizeTopLoftPairs(pairs, curGoal).slice(0, limit);
+  },
+
+  // PERFORMANS: Tüm kümes taramasını küçük parçalara bölerek yapar; her parçadan sonra telefona nefes aldırır.
+  // Böylece zayıf Android telefonlarda ekran donmaz, dokunuşlar ve kaydırma çalışmaya devam eder.
+  getTopLoftBreedingPairsAsync(limit = 5) {
+    if (this.hasCachedTopLoftPairs()) {
+      return Promise.resolve(this._engineCache.topLoftPairs.slice(0, limit));
+    }
+    if (this._topPairsAsyncPromise) {
+      return this._topPairsAsyncPromise.then(list => (list || []).slice(0, limit));
+    }
+    const curGoal = this.state.breedingTargetGoal || 'balanced';
+    const { males, females } = getAllBreedingCandidates();
+    if (!males.length || !females.length) return Promise.resolve([]);
+    const mPool = males.slice(0, 60);
+    const fPool = females.slice(0, 60);
+    const jobs = [];
+    mPool.forEach(m => fPool.forEach(f => { if (m.ring !== f.ring) jobs.push([m, f]); }));
+    const pairs = [];
+    const CHUNK = 30;
+    let idx = 0;
+    this._topPairsAsyncPromise = new Promise(resolve => {
+      const step = () => {
+        try {
+          const end = Math.min(jobs.length, idx + CHUNK);
+          for (; idx < end; idx++) {
+            const entry = this._buildTopLoftPairEntry(jobs[idx][0], jobs[idx][1]);
+            if (entry) pairs.push(entry);
+          }
+        } catch (e) {
+          idx = jobs.length;
+        }
+        if (idx < jobs.length) {
+          setTimeout(step, 0);
+        } else {
+          const result = this._finalizeTopLoftPairs(pairs, curGoal);
+          this._topPairsAsyncPromise = null;
+          resolve(result);
+        }
+      };
+      setTimeout(step, 0);
+    });
+    return this._topPairsAsyncPromise.then(list => (list || []).slice(0, limit));
+  },
+
+  renderTopLoftPairsListHtml(topLoftPairs) {
+    if (!topLoftPairs || !topLoftPairs.length) {
+      return `<div style="padding:6px; font-size:9.3px; color:var(--ios-subtext);">Kümesinizde önerilecek uygun boşta çift bulunamadı.</div>`;
+    }
+    return topLoftPairs.map((tp, idx) => `
+      <div style="background:#ffffff; border:1px solid #e2e8f0; border-left:3px solid ${idx === 0 ? '#059669' : '#0066ff'}; border-radius:6px; padding:5px 7px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
+        <div style="min-width:0;">
+          <div style="font-weight:900; color:#0f172a;">${idx + 1}. ♂ ${escapeHtml(tp.sire.ring)} (${escapeHtml(tp.sire.name)}) × ♀ ${escapeHtml(tp.dam.ring)} (${escapeHtml(tp.dam.name)})</div>
+          <div style="font-size:8.8px; color:#475569;">Uyum: <strong>${tp.score}/100</strong> • ${escapeHtml(tp.summary)} • ${escapeHtml(tp.compLabel)}</div>
+        </div>
+        <button type="button" class="ios-btn ios-btn-primary" style="padding:3px 8px; font-size:9px; flex-shrink:0;" onclick="AvigenGenesisAI.selectAlternativePairAndRun('${tp.sire.id}', '${tp.dam.id}')">
+          Seç &amp; İncele
+        </button>
+      </div>
+    `).join('');
+  },
+
+  // "🏆 En Uygun Eşleşmeler" kutusu açıldığında taramayı arka planda parça parça başlatır
+  loadTopLoftPairsLazy(detailsEl) {
+    if (!detailsEl || !detailsEl.open) return;
+    const box = detailsEl.querySelector('.genesis-top-pairs-body');
+    if (!box || box.getAttribute('data-loaded') === '1') return;
+    box.innerHTML = `<div style="padding:6px; font-size:9.5px; font-weight:800; color:#5b21b6;">⏳ Kümesiniz taranıyor, lütfen bekleyin... (Ekranı kullanmaya devam edebilirsiniz)</div>`;
+    this.getTopLoftBreedingPairsAsync(5).then(list => {
+      if (!document.body.contains(box)) return;
+      box.setAttribute('data-loaded', '1');
+      box.innerHTML = this.renderTopLoftPairsListHtml(list);
+    });
   },
 
   // ==========================================================================
@@ -5410,6 +5512,34 @@ const AvigenGenesisAI = {
     this.state.activeMode = resolvedMode;
     this.state.viewStage = 'tool';
     this.saveState();
+
+    // PERFORMANS: Zayıf Android telefonlarda karta dokunulduğu anda ekran anında yanıt versin (takılma hissi sıfır);
+    // ağır soyağacı / rota / yem hesabı bir sonraki karede (16ms sonra) çizilsin.
+    const container = document.getElementById('genesisModuleRoot');
+    const activeMainModule = this.getMainModuleForMode(resolvedMode);
+    if (container && activeMainModule) {
+      container.innerHTML = `
+        <div class="genesis-shell-card" style="display:flex; flex-direction:column; height:100%; overflow:hidden;">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:5px; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid var(--ios-border); flex-shrink:0;">
+            <button type="button" class="genesis-back-pill" onclick="AvigenGenesisAI.backToGenesisLauncher()">← Geri</button>
+            <div style="display:flex; align-items:center; gap:5px; min-width:0;">
+              <span style="font-size:13px;">${activeMainModule.icon}</span>
+              <span style="font-size:11.2px; font-weight:900; color:#4c1d95;">${activeMainModule.num}. ${activeMainModule.title}</span>
+            </div>
+            <span></span>
+          </div>
+          <div style="padding:18px 12px; text-align:center; font-size:11px; font-weight:800; color:#4c1d95;">
+            ⏳ ${escapeHtml(activeMainModule.title)} hazırlanıyor...
+          </div>
+        </div>
+      `;
+      setTimeout(() => {
+        if (this.state.viewStage === 'tool' && this.state.activeMode === resolvedMode) {
+          this.renderGenesisModuleUI();
+        }
+      }, 16);
+      return;
+    }
     this.renderGenesisModuleUI();
   },
 
@@ -5817,7 +5947,11 @@ const AvigenGenesisAI = {
 
     let controlsHtml = '';
     if (this.state.activeMode === 'breeding') {
-      const topLoftPairs = this.getTopLoftBreedingPairs(5);
+      // PERFORMANS: Tüm kümes taraması (60×60 çift) artık ekran açılırken yapılmaz; sadece hazırsa gösterilir,
+      // değilse kullanıcı "🏆 En Uygun Eşleşmeler" kutusunu açtığında arka planda parça parça hesaplanır.
+      const topPairsReady = this.hasCachedTopLoftPairs();
+      const topLoftPairs = topPairsReady ? this.getTopLoftBreedingPairs(5) : [];
+      const hasBreedingPool = males.length > 0 && females.length > 0;
       const curGoal = this.state.breedingTargetGoal || 'balanced';
       const activeNestByRing = new Map();
       if (typeof activePairsList !== 'undefined' && Array.isArray(activePairsList)) {
@@ -5904,23 +6038,13 @@ const AvigenGenesisAI = {
             </details>
           ` : ''}
 
-          ${topLoftPairs.length > 0 ? `
-            <details style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:8px; padding:5px 8px; font-size:9.5px;">
+          ${hasBreedingPool ? `
+            <details style="background:#f5f3ff; border:1px solid #ddd6fe; border-radius:8px; padding:5px 8px; font-size:9.5px;" ontoggle="AvigenGenesisAI.loadTopLoftPairsLazy(this)">
               <summary style="cursor:pointer; font-weight:900; color:#5b21b6; outline:none;">
-                🏆 Kümesinizdeki En Uygun ${topLoftPairs.length} Eşleşmeyi Otomatik Göster (Tüm Kümes Taraması)
+                🏆 Kümesinizdeki En Uygun ${topPairsReady ? topLoftPairs.length : 5} Eşleşmeyi Otomatik Göster (Tüm Kümes Taraması)
               </summary>
-              <div style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">
-                ${topLoftPairs.map((tp, idx) => `
-                  <div style="background:#ffffff; border:1px solid #e2e8f0; border-left:3px solid ${idx === 0 ? '#059669' : '#0066ff'}; border-radius:6px; padding:5px 7px; display:flex; justify-content:space-between; align-items:center; gap:6px;">
-                    <div style="min-width:0;">
-                      <div style="font-weight:900; color:#0f172a;">${idx + 1}. ♂ ${escapeHtml(tp.sire.ring)} (${escapeHtml(tp.sire.name)}) × ♀ ${escapeHtml(tp.dam.ring)} (${escapeHtml(tp.dam.name)})</div>
-                      <div style="font-size:8.8px; color:#475569;">Uyum: <strong>${tp.score}/100</strong> • ${escapeHtml(tp.summary)} • ${escapeHtml(tp.compLabel)}</div>
-                    </div>
-                    <button type="button" class="ios-btn ios-btn-primary" style="padding:3px 8px; font-size:9px; flex-shrink:0;" onclick="AvigenGenesisAI.selectAlternativePairAndRun('${tp.sire.id}', '${tp.dam.id}')">
-                      Seç &amp; İncele
-                    </button>
-                  </div>
-                `).join('')}
+              <div class="genesis-top-pairs-body" data-loaded="${topPairsReady ? '1' : '0'}" style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">
+                ${topPairsReady ? this.renderTopLoftPairsListHtml(topLoftPairs) : ''}
               </div>
             </details>
           ` : ''}
@@ -8707,6 +8831,11 @@ const AvigenGenesisAI = {
 
     this.state.geminiIsLoading = true;
     this.renderGenesisModuleUI();
+
+    // PERFORMANS: Cevap için gereken tüm kümes çift taramasını önce arka planda parça parça hazırla (ekran donmaz)
+    if (typeof this.getTopLoftBreedingPairsAsync === 'function') {
+      try { await this.getTopLoftBreedingPairsAsync(3); } catch (e) {}
+    }
 
     const apiKey = this.getGeminiApiKey();
     let finalAnswerMarkdown = '';

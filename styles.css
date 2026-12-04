@@ -4072,3 +4072,28 @@ body.mobile-native-fullscreen.wide-mode .iphone-frame {
 
 
 
+
+/* ============================================================================
+   PERFORMANS: ZAYIF ANDROİD TELEFONLAR İÇİN HAFİF GÖRÜNÜM (avigen-lowend)
+   Düşük RAM / az çekirdekli cihazlarda ekran kartını yoran bulanıklık, sürekli
+   animasyon ve ağır gölgeler kapatılır. Butonlar, yerleşim ve işlevler aynen kalır.
+   ============================================================================ */
+body.avigen-lowend .ios-modal-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(15, 23, 42, 0.82);
+}
+body.avigen-lowend *,
+body.avigen-lowend *::before,
+body.avigen-lowend *::after {
+  box-shadow: none !important;
+  text-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+body.avigen-lowend .dna-pulse-logo {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .dna-pulse-logo { animation: none !important; }
+}

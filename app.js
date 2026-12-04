@@ -3472,6 +3472,7 @@ let _cachedLoftBirdsSignature = '';
 function invalidateUniqueLoftBirdsCache() {
   _cachedUniqueLoftBirds = null;
   _cachedLoftBirdsSignature = '';
+  if (typeof clearBreedingCandidatesMemo === 'function') clearBreedingCandidatesMemo();
 }
 
 function collectUniqueLoftBirds() {
@@ -12581,7 +12582,31 @@ function openBreedingSub(subId, btnEl) {
 }
 
 // Kümesteki tüm erkek ve dişi adayları tekilleştirilmiş (mükerrersiz) ve gerçek cinsiyetleriyle döndürür
+// PERFORMANS: Aday listesi aynı ekran çiziminde (senkron işlem içinde) yüzlerce kez istenebildiği için
+// sonuç o işlem boyunca bir kez hesaplanıp paylaşılır; bir sonraki işlemde (veya veri kaydında) otomatik yenilenir.
+let _breedingCandidatesMemo = null;
+let _breedingCandidatesMemoTimer = null;
+function clearBreedingCandidatesMemo() {
+  _breedingCandidatesMemo = null;
+  if (_breedingCandidatesMemoTimer) {
+    clearTimeout(_breedingCandidatesMemoTimer);
+    _breedingCandidatesMemoTimer = null;
+  }
+}
 function getAllBreedingCandidates() {
+  if (_breedingCandidatesMemo) return _breedingCandidatesMemo;
+  const result = computeAllBreedingCandidatesFresh();
+  _breedingCandidatesMemo = result;
+  if (!_breedingCandidatesMemoTimer) {
+    _breedingCandidatesMemoTimer = setTimeout(() => {
+      _breedingCandidatesMemo = null;
+      _breedingCandidatesMemoTimer = null;
+    }, 0);
+  }
+  return result;
+}
+
+function computeAllBreedingCandidatesFresh() {
   const all = [];
   const seenRings = new Set();
 
@@ -13055,6 +13080,20 @@ function calculateIncubationTimeline() {
 function renderAutoBestPairs() {
   const listEl = document.getElementById('autoBestPairsList');
   if (!listEl) return;
+
+  // PERFORMANS: Tüm kümes taraması hazır değilse ekranı dondurmadan arka planda parça parça hesapla
+  if (typeof AvigenGenesisAI !== 'undefined' &&
+      typeof AvigenGenesisAI.getTopLoftBreedingPairsAsync === 'function' &&
+      typeof AvigenGenesisAI.hasCachedTopLoftPairs === 'function' &&
+      !AvigenGenesisAI.hasCachedTopLoftPairs()) {
+    listEl.innerHTML = `<div style="text-align:center; padding:12px; font-size:10.5px; color:var(--ios-subtext);">⏳ Kümesinizdeki en uygun çiftler hesaplanıyor...</div>`;
+    const reqToken = (renderAutoBestPairs._token = (renderAutoBestPairs._token || 0) + 1);
+    AvigenGenesisAI.getTopLoftBreedingPairsAsync(3).then(() => {
+      if (reqToken !== renderAutoBestPairs._token) return;
+      if (AvigenGenesisAI.hasCachedTopLoftPairs()) renderAutoBestPairs();
+    });
+    return;
+  }
 
   let recommendations = [];
   if (typeof AvigenGenesisAI !== 'undefined' && typeof AvigenGenesisAI.getTopLoftBreedingPairs === 'function') {
@@ -15049,10 +15088,10 @@ const AvigenAutoUpdater = {
   OTA_BUNDLE_STORAGE_KEY: 'avigen_ota_live_bundle_v1',
 
   state: {
-    localVersion: '5.8.9',
-    localBuild: 589,
-    remoteVersion: '5.8.9',
-    remoteBuild: 589,
+    localVersion: '5.9.0',
+    localBuild: 590,
+    remoteVersion: '5.9.0',
+    remoteBuild: 590,
     remoteTitle: "AVIGEN v5.8.0 — Yetiştirici Verimlilik & Doğruluk Paketi: Otomatik Damızlık/Yarışçı/Yavru Kadro Tespiti, Tek Kuş İçin En İyi 5 Eş Seçici, Aktif Yuva Çakışma Rozeti, Pedigri Ata/Kardeş/Yavru Geçişi",
     remoteNotes: [
       "90 Gün (3 Ay) Ücretsiz Tam Sürüm (GENESIS AI) Deneme & Yeni Üyelik Modeli: İlk 90 gün tüm özellikler ücretsiz; 90 gün sonunda hiçbir veri silinmeden AVIGEN STANDART (399 TL/ay) veya AVIGEN GENESIS AI (899 TL/ay) paketleriyle devam imkânı",
@@ -15560,6 +15599,15 @@ window.addEventListener('DOMContentLoaded', () => {
   if (isMobileOrNative) {
     document.body.classList.add('mobile-native-fullscreen');
   }
+
+  // PERFORMANS: Zayıf Android telefonları (≤4 GB RAM veya ≤4 çekirdek) algıla ve hafif görünümü aç
+  try {
+    const memGb = Number(navigator.deviceMemory || 0);
+    const cores = Number(navigator.hardwareConcurrency || 0);
+    const isAndroid = /Android/i.test(navigator.userAgent || '');
+    const isLowEnd = (memGb > 0 && memGb <= 4) || (cores > 0 && cores <= 4) || (isAndroid && !memGb && !cores);
+    if (isLowEnd) document.body.classList.add('avigen-lowend');
+  } catch (e) {}
 
   // Tarayıcı kalıcı depolama koruması (iOS Safari / Firefox / Chrome için veri silinmesini önler)
   if (navigator.storage && typeof navigator.storage.persist === 'function') {
