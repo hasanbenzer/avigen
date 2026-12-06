@@ -1617,35 +1617,76 @@ const AvigenRaceTracker = {
     return 'Maraton';
   },
 
-  // Salım ve varış tarih/saatinden uçuş süresi (dakika & etiket) ve hız (m/dk) hesaplayıcı
-  // KURAL: Eksik veriden sahte hız veya süre uydurmaz!
-  calculateFlightMetrics(distanceKm, releaseDate, releaseTime, arrivalDate, arrivalTime, manualDurationMin) {
-    let durationMinutes = (manualDurationMin !== undefined && manualDurationMin !== null && manualDurationMin !== '' && Number(manualDurationMin) > 0)
-      ? Number(manualDurationMin)
-      : null;
-
-    if (releaseDate && releaseTime && arrivalDate && arrivalTime) {
-      const start = new Date(`${releaseDate}T${releaseTime}:00`);
-      const end = new Date(`${arrivalDate}T${arrivalTime}:00`);
-      const diffMin = Math.round((end - start) / 60000);
-      if (diffMin > 0) {
-        durationMinutes = diffMin;
-      }
-    }
-    if (!durationMinutes || durationMinutes <= 0) {
-      return { durationMinutes: null, durationLabel: '—', speedMpm: null };
-    }
-    const h = Math.floor(durationMinutes / 60);
-    const m = durationMinutes % 60;
-    const durationLabel = h > 0 ? `${h} sa ${String(m).padStart(2, '0')} dk` : `${m} dk`;
-    const distNum = Number(distanceKm);
-    const speedMpm = (distNum && distNum > 0)
-      ? Number(((distNum * 1000) / durationMinutes).toFixed(1))
-      : null;
-    return { durationMinutes, durationLabel, speedMpm };
+  // Salım ve varış tarih/saatinden (SS:DD veya SS:DD:ss) saniye ve metre hassasiyetinde uçuş süresi ve hız (m/dk) hesaplayıcı
+  // KURAL: Eksik veriden veya salım öncesi saatten sahte hız veya süre uydurmaz!
+  parseTimePartsWithSeconds(timeStr) {
+    const raw = String(timeStr || '').trim();
+    if (!raw) return null;
+    const m = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (!m) return null;
+    const hh = parseInt(m[1], 10);
+    const mm = parseInt(m[2], 10);
+    const ss = m[3] !== undefined ? parseInt(m[3], 10) : 0;
+    if (hh < 0 || hh > 23 || mm < 0 || mm > 59 || ss < 0 || ss > 59) return null;
+    return {
+      hh,
+      mm,
+      ss,
+      isoTime: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
+    };
   },
 
-  // Dernek veya Büyük Ödüllü yarışta sıralamaya göre resmi klasman puanı hesaplayıcı (ilk %25 dilim)
+  getLocalIsoDateString(d = new Date()) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+
+  getLocalWallClockTimeWithSeconds(d = new Date()) {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
+  },
+
+  calculateFlightMetrics(distanceKm, releaseDate, releaseTime, arrivalDate, arrivalTime, manualDurationMin) {
+    let totalSeconds = (manualDurationMin !== undefined && manualDurationMin !== null && manualDurationMin !== '' && Number(manualDurationMin) > 0)
+      ? Math.round(Number(manualDurationMin) * 60)
+      : null;
+
+    const relParsed = this.parseTimePartsWithSeconds(releaseTime);
+    const arrParsed = this.parseTimePartsWithSeconds(arrivalTime);
+    if (releaseDate && relParsed && arrivalDate && arrParsed) {
+      const start = new Date(`${releaseDate}T${relParsed.isoTime}`);
+      const end = new Date(`${arrivalDate}T${arrParsed.isoTime}`);
+      const diffSec = Math.round((end.getTime() - start.getTime()) / 1000);
+      if (!isNaN(diffSec) && diffSec > 0) {
+        totalSeconds = diffSec;
+      } else if (!manualDurationMin) {
+        totalSeconds = null;
+      }
+    }
+    if (!totalSeconds || totalSeconds <= 0) {
+      return { durationMinutes: null, durationSeconds: null, durationLabel: '—', speedMpm: null };
+    }
+    const exactMinutes = totalSeconds / 60;
+    const durationMinutes = Number.isInteger(exactMinutes) ? exactMinutes : Number(exactMinutes.toFixed(2));
+    const h = Math.floor(totalSeconds / 3600);
+    const m = Math.floor((totalSeconds % 3600) / 60);
+    const s = totalSeconds % 60;
+    let durationLabel = '';
+    if (s > 0) {
+      durationLabel = h > 0
+        ? `${h} sa ${String(m).padStart(2, '0')} dk ${String(s).padStart(2, '0')} sn`
+        : (m > 0 ? `${m} dk ${String(s).padStart(2, '0')} sn` : `${s} sn`);
+    } else {
+      durationLabel = h > 0 ? `${h} sa ${String(m).padStart(2, '0')} dk` : `${m} dk`;
+    }
+    const distNum = Number(distanceKm);
+    const exactMeters = distNum && distNum > 0 ? distNum * 1000 : 0;
+    const rawSpeed = exactMeters > 0 ? (exactMeters / exactMinutes) : null;
+    const speedMpm = rawSpeed !== null
+      ? (Number.isInteger(Number(rawSpeed.toFixed(2))) ? Number(rawSpeed.toFixed(0)) : Number(rawSpeed.toFixed(2)))
+      : null;
+    return { durationMinutes, durationSeconds: totalSeconds, durationLabel, speedMpm };
+  },
+
+  // AVIGEN Puanı hesaplayıcı (Programın kendi standart performans puanlama formülü: derece, katılımcı sayısı ve mesafe katsayısı)
   calculateOfficialPoints(rank, totalCompetitors, distanceKm) {
     const r = Number(rank);
     const tot = Number(totalCompetitors);
@@ -2419,28 +2460,28 @@ const AvigenRaceTracker = {
               const stMeta = this.BIRD_STATUSES[en.birdStatus] || this.BIRD_STATUSES.AWAITING;
               const isReturned = en.birdStatus === 'RETURNED' || en.resultStatus === 'ENTERED';
               return `
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; background:var(--ios-card-alt); border:1px solid var(--ios-border); border-left:3.5px solid ${stMeta.color}; border-radius:9px; padding:6px 8px;">
-                  <div style="min-width:0; flex:1; cursor:pointer;" onclick="if(typeof AvigenPerformanceEngine!=='undefined') AvigenPerformanceEngine.openProfileModal('${escapeHtml(en.ring)}', 'race_history');">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; background:var(--ios-card-alt); border:1px solid var(--ios-border); border-left:3.5px solid ${stMeta.color}; border-radius:9px; padding:6px 8px;">
+                  <div style="min-width:155px; flex:1 1 170px; cursor:pointer;" onclick="if(typeof AvigenPerformanceEngine!=='undefined') AvigenPerformanceEngine.openProfileModal('${escapeHtml(en.ring)}', 'race_history');">
                     <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                       <span style="font-size:11px; font-weight:900; color:var(--ios-text);">${escapeHtml(en.birdName || 'Kayıtlı Güvercin')}</span>
                       <span style="font-size:9.5px; font-weight:800; color:#0066ff;">${en.flag || '🇹🇷'} ${escapeHtml(en.ring)}</span>
                       ${isReturned && en.rank ? `<span class="gene-badge gene-green" style="font-size:8px; padding:1px 5px;">🏆 #${en.rank}</span>` : ''}
                     </div>
-                    <div style="font-size:8.6px; color:var(--ios-subtext); margin-top:1.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                    <div style="font-size:8.6px; color:var(--ios-subtext); margin-top:1.5px; line-height:1.35;">
                       ${isReturned
-                        ? `🛬 <strong>${escapeHtml(en.arrivalTime || 'Döndü')}</strong> (${escapeHtml(en.durationLabel)}) • ⚡ <strong>${en.speedMpm ? en.speedMpm + ' m/dk' : '—'}</strong>${en.points ? ` • ${en.points} P` : ''}${en.wonPrizeAmountTl ? ` • 🏆 ${en.wonPrizeAmountTl.toLocaleString('tr-TR')} TL` : ''}`
+                        ? `🛬 <strong>${escapeHtml(en.arrivalTime || 'Döndü')}</strong> (${escapeHtml(en.durationLabel)}) • ⚡ <strong>${en.speedMpm ? en.speedMpm + ' m/dk' : '—'}</strong>${en.points ? ` • ${en.points} AVIGEN P.` : ''}${en.wonPrizeAmountTl ? ` • 🏆 ${en.wonPrizeAmountTl.toLocaleString('tr-TR')} TL` : ''}`
                         : `<strong style="color:${stMeta.color};">${stMeta.icon} ${escapeHtml(stMeta.label)}</strong>${en.notes ? ' • ' + escapeHtml(en.notes) : ''}`}
                     </div>
                   </div>
 
-                  <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+                  <div style="display:flex; align-items:center; gap:4px; flex-shrink:0; margin-left:auto;">
                     ${!isReturned ? `
-                      <button class="ios-btn ios-btn-green" style="padding:4px 7px; font-size:8.8px; font-weight:900;" onclick="AvigenRaceTracker.stampInstantBirdArrival('${ev.id}', '${escapeHtml(en.ring)}')" title="Tek dokunuşla Eve Döndü yap ve hızı hesapla">
+                      <button class="ios-btn ios-btn-green" style="padding:4px 7px; font-size:8.8px; font-weight:900;" onclick="AvigenRaceTracker.stampInstantBirdArrival('${ev.id}', '${escapeHtml(en.ring)}')" title="Gerçek varış saatini (SS:DD:ss) anlık kaydet">
                         ⚡ İndi
                       </button>
                     ` : ''}
 
-                    <select class="ios-select" style="width:auto; max-width:118px; padding:3px 5px; font-size:8.6px; font-weight:800; color:${stMeta.color}; background:${stMeta.bg}; border-color:${stMeta.border};" onchange="AvigenRaceTracker.updateSingleBirdStatus('${ev.id}', '${escapeHtml(en.ring)}', this.value, this)">
+                    <select class="ios-select race-row-status-select" style="width:auto; max-width:148px; padding:3px 20px 3px 6px; font-size:8.6px; font-weight:800; color:${stMeta.color}; background:${stMeta.bg}; border-color:${stMeta.border};" onchange="AvigenRaceTracker.updateSingleBirdStatus('${ev.id}', '${escapeHtml(en.ring)}', this.value, this)">
                       ${Object.values(this.BIRD_STATUSES).map(st => `
                         <option value="${st.code}" ${en.birdStatus === st.code ? 'selected' : ''}>${st.icon} ${escapeHtml(st.label)}</option>
                       `).join('')}
@@ -2705,32 +2746,37 @@ const AvigenRaceTracker = {
       ? collectUniqueLoftBirds().filter(b => b.isActiveLoftBird && b.birdStatus !== 'LOST' && b.birdStatus !== 'SOLD')
       : [];
 
-    const todayIso = prefillData?.releaseDate || new Date().toISOString().slice(0, 10);
+    const todayIso = prefillData?.releaseDate || this.getLocalIsoDateString();
     const geoNodes = (typeof AvigenGenesisAI !== 'undefined' && Array.isArray(AvigenGenesisAI.SMART_RACE_GEO_NODES))
       ? AvigenGenesisAI.SMART_RACE_GEO_NODES
       : [];
 
-    const defaultLoftCityId = prefillData?.loftCityId
-      || (typeof AvigenGenesisAI !== 'undefined' && AvigenGenesisAI.state?.smartRaceLoftCityId)
-      || (typeof AvigenLiveWeather !== 'undefined' && AvigenLiveWeather.state?.cityId && AvigenLiveWeather.state.cityId !== 'gps' ? AvigenLiveWeather.state.cityId : 'bursa');
-
-    const defaultRelCityId = prefillData?.releaseCityId || (categoryCode === 'LOFT_ENDURANCE' ? defaultLoftCityId : 'ankara');
+    const defaultLoftCityId = prefillData?.loftCityId || '';
+    const defaultRelCityId = prefillData?.releaseCityId || '';
     const prefillRingsSet = prefillData?.selectedRings ? new Set(prefillData.selectedRings.map(r => r.toUpperCase())) : null;
 
     const activeNestRings = new Set();
+    const activeNestNormRings = new Set();
+    const normHelper = (r) => typeof normalizeRingForLookup === 'function' ? normalizeRingForLookup(r) : String(r || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
     if (typeof activePairsList !== 'undefined' && Array.isArray(activePairsList)) {
       activePairsList.forEach(p => {
         const sr = typeof extractCleanRingFromText === 'function' ? extractCleanRingFromText(p.sire) : '';
         const dr = typeof extractCleanRingFromText === 'function' ? extractCleanRingFromText(p.dam) : '';
-        if (sr) activeNestRings.add(sr.toUpperCase());
-        if (dr) activeNestRings.add(dr.toUpperCase());
+        if (sr) {
+          activeNestRings.add(sr.toUpperCase());
+          activeNestNormRings.add(normHelper(sr));
+        }
+        if (dr) {
+          activeNestRings.add(dr.toUpperCase());
+          activeNestNormRings.add(normHelper(dr));
+        }
       });
     }
 
-    // KATEGORİYE ÖZEL VERİ GİRİŞ ALANLARI (Kümesüstü & Dernek Yarışı Birleşik + Büyük Ödüllü Yarış)
+    // KATEGORİYE ÖZEL VERİ GİRİŞ ALANLARI (Ön doldurulmuş sahte yarış verisi olmadan temiz form; yalnızca kullanıcının kendi kayıtlı kümes GPS'i varsa gelir)
     const savedLoftGps = (typeof loftConfig !== 'undefined' && loftConfig.gpsCoords)
       ? loftConfig.gpsCoords
-      : (localStorage.getItem('avigen_saved_loft_gps_coords_v1') || '40.1885, 29.0610');
+      : (localStorage.getItem('avigen_saved_loft_gps_coords_v1') || '');
     let categorySpecificFieldsHtml = '';
 
     if (categoryCode === 'LOFT_ENDURANCE' || categoryCode === 'CLUB_RACE') {
@@ -2757,9 +2803,9 @@ const AvigenRaceTracker = {
             </div>
 
             <div style="margin-bottom:6px;">
-              <input type="text" id="newRaceReleaseCoords" class="ios-input" style="height:42px; padding:8px 11px; font-size:14.5px; font-weight:900; color:#0f172a; background:#ffffff; border:2px solid #dc2626; letter-spacing:0.3px;" placeholder="📍 Salım Koordinatını Yazın veya Yapıştırın (Örn: 39.5842, 32.1472)" value="${escapeHtml(prefillData?.releaseCoords || '39.9334, 32.8597')}" oninput="AvigenRaceTracker.onCreateRaceCoordinateInput()" />
+              <input type="text" id="newRaceReleaseCoords" class="ios-input" style="height:42px; padding:8px 11px; font-size:14.5px; font-weight:900; color:#0f172a; background:#ffffff; border:2px solid #dc2626; letter-spacing:0.3px;" placeholder="📍 Salım Koordinatını Yazın veya Yapıştırın (Örn: 39.5842, 32.1472)" value="${escapeHtml(prefillData?.releaseCoords || '')}" oninput="AvigenRaceTracker.onCreateRaceCoordinateInput()" />
               <div style="font-size:9px; color:#7f1d1d; margin-top:3px; font-weight:700;">
-                💡 Harita / WhatsApp konumunu (Örn: <strong>39.5842, 32.1472</strong> veya <strong>39°35'03"N 32°08'50"E</strong>) doğrudan yukarıdaki büyük kutuya yapıştırabilirsiniz.
+                💡 Harita / WhatsApp konumunu doğrudan yapıştırabilir veya aşağıdan il/ilçe seçerek otomatik doldurabilirsiniz.
               </div>
             </div>
 
@@ -2768,19 +2814,22 @@ const AvigenRaceTracker = {
                 <div>
                   <label style="font-size:8.6px; font-weight:800; color:#7f1d1d;">Hızlı İl Seç (Koordinat Doldurur)</label>
                   <select id="newRaceRelCitySelect" class="ios-select" style="padding:6px; font-size:10.5px; font-weight:800;" onchange="AvigenRaceTracker.onCreateRaceCitySelectChange('rel_city')">
+                    <option value="" ${!defaultRelCityId ? 'selected' : ''}>— İl Seçin —</option>
                     ${geoNodes.map(n => `<option value="${n.id}" ${n.id === defaultRelCityId ? 'selected' : ''}>${escapeHtml(n.name.split(' (')[0])}</option>`).join('')}
                   </select>
                 </div>
                 <div>
                   <label style="font-size:8.6px; font-weight:800; color:#7f1d1d;">Salım İlçesi</label>
                   <select id="newRaceRelDistSelect" class="ios-select" style="padding:6px; font-size:10.5px; font-weight:800;" onchange="AvigenRaceTracker.onCreateRaceCitySelectChange('rel_dist')">
-                    ${(typeof AvigenGenesisAI !== 'undefined' && typeof AvigenGenesisAI.getDistrictsForProvince === 'function' ? AvigenGenesisAI.getDistrictsForProvince(defaultRelCityId) : []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')}
+                    ${defaultRelCityId && typeof AvigenGenesisAI !== 'undefined' && typeof AvigenGenesisAI.getDistrictsForProvince === 'function'
+                      ? AvigenGenesisAI.getDistrictsForProvince(defaultRelCityId).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')
+                      : '<option value="">— Önce İl Seçin —</option>'}
                   </select>
                 </div>
               ` : ''}
               <div>
-                <label style="font-size:8.6px; font-weight:800; color:#7f1d1d;">Salım Noktası Adı</label>
-                <input type="text" id="newRaceReleasePoint" class="ios-input" style="padding:6px 8px; font-size:10.8px; font-weight:800;" value="${escapeHtml(prefillData?.releasePoint || 'Ankara (Polatlı)')}" />
+                <label style="font-size:8.6px; font-weight:800; color:#7f1d1d;">Salım Noktası Adı *</label>
+                <input type="text" id="newRaceReleasePoint" class="ios-input" style="padding:6px 8px; font-size:10.8px; font-weight:800;" placeholder="Örn: Polatlı / Eskişehir" value="${escapeHtml(prefillData?.releasePoint || '')}" />
               </div>
             </div>
           </div>
@@ -2802,7 +2851,7 @@ const AvigenRaceTracker = {
             <div style="margin-bottom:6px;">
               <input type="text" id="newRaceLoftCoords" class="ios-input" style="height:42px; padding:8px 11px; font-size:14.5px; font-weight:900; color:#0f172a; background:#ffffff; border:2px solid #059669; letter-spacing:0.3px;" placeholder="📍 Kümes / Varış Koordinatını Yazın veya Yapıştırın (Örn: 40.1885, 29.0610)" value="${escapeHtml(prefillData?.loftCoords || savedLoftGps)}" oninput="AvigenRaceTracker.onCreateRaceCoordinateInput()" />
               <div style="font-size:9px; color:#065f46; margin-top:3px; font-weight:700;">
-                💡 Kümesinizin koordinatını bir kez girdiğinizde veya <strong>"🛰️ Kümes GPS'imi Al"</strong> tuşuna bastığınızda hafızaya kaydedilir ve tüm yarışlarda hazır gelir.
+                💡 Kümesinizin koordinatını bir kez girdiğinizde veya <strong>"🛰️ Kümes GPS'imi Al"</strong> tuşuna bastığınızda hafızaya kaydedilir ve sonraki yarışlarda hazır gelir.
               </div>
             </div>
 
@@ -2811,13 +2860,16 @@ const AvigenRaceTracker = {
                 <div>
                   <label style="font-size:8.6px; font-weight:800; color:#065f46;">Kümes İli (İsteğe Bağlı Seçim)</label>
                   <select id="newRaceLoftCitySelect" class="ios-select" style="padding:6px; font-size:10.5px; font-weight:800;" onchange="AvigenRaceTracker.onCreateRaceCitySelectChange('loft_city')">
+                    <option value="" ${!defaultLoftCityId ? 'selected' : ''}>— İl Seçin —</option>
                     ${geoNodes.map(n => `<option value="${n.id}" ${n.id === defaultLoftCityId ? 'selected' : ''}>${escapeHtml(n.name.split(' (')[0])}</option>`).join('')}
                   </select>
                 </div>
                 <div>
                   <label style="font-size:8.6px; font-weight:800; color:#065f46;">Kümes İlçesi</label>
                   <select id="newRaceLoftDistSelect" class="ios-select" style="padding:6px; font-size:10.5px; font-weight:800;" onchange="AvigenRaceTracker.onCreateRaceCitySelectChange('loft_dist')">
-                    ${(typeof AvigenGenesisAI !== 'undefined' && typeof AvigenGenesisAI.getDistrictsForProvince === 'function' ? AvigenGenesisAI.getDistrictsForProvince(defaultLoftCityId) : []).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')}
+                    ${defaultLoftCityId && typeof AvigenGenesisAI !== 'undefined' && typeof AvigenGenesisAI.getDistrictsForProvince === 'function'
+                      ? AvigenGenesisAI.getDistrictsForProvince(defaultLoftCityId).map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('')
+                      : '<option value="">— Önce İl Seçin —</option>'}
                   </select>
                 </div>
               </div>
@@ -2827,18 +2879,18 @@ const AvigenRaceTracker = {
           <!-- CANLI HESAPLANAN KOORDİNAT MESAFE GÖSTERGESİ -->
           <div id="newRaceLiveCoordBanner" style="background:#1e3a8a; color:#ffffff; border-radius:9px; padding:8px 11px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; font-size:11.5px; font-weight:900;">
             <span>📏 Koordinattan Hesaplanan Kuş Uçuşu Mesafe:</span>
-            <span id="newRaceLiveCoordKmText" style="color:#fde047; font-size:13.5px;">${prefillData?.distanceKm || 380} km</span>
+            <span id="newRaceLiveCoordKmText" style="color:#fde047; font-size:13px;">${prefillData?.distanceKm ? `${prefillData.distanceKm} km` : 'Koordinat veya Mesafe Girin'}</span>
           </div>
         </div>
 
         <div style="display:grid; grid-template-columns:1.25fr 1.1fr 0.65fr; gap:6px;">
           <div>
-            <label style="font-size:9.5px; font-weight:800;">Yarış / Etap Adı</label>
-            <input type="text" id="newRaceCodeTitle" class="ios-input" value="${escapeHtml(prefillData?.codeTitle || `ANKARA – 2026 / ${nextStageNum}. ETAP`)}" />
+            <label style="font-size:9.5px; font-weight:800;">Yarış / Etap Adı *</label>
+            <input type="text" id="newRaceCodeTitle" class="ios-input" placeholder="Örn: ${nextStageNum}. Etap Yarışı" value="${escapeHtml(prefillData?.codeTitle || '')}" />
           </div>
           <div>
-            <label style="font-size:9.5px; font-weight:800;">Dernek / Kümes Organizasyonu</label>
-            <input type="text" id="newRaceOrgName" class="ios-input" placeholder="Örn: İl Posta Güvercini Derneği / Kümesim" value="${escapeHtml(prefillData?.organizationName || 'Kümesüstü & Dernek Yarışı')}" />
+            <label style="font-size:9.5px; font-weight:800;">Dernek / Kümes Adı</label>
+            <input type="text" id="newRaceOrgName" class="ios-input" placeholder="Örn: Posta Güvercini Derneği" value="${escapeHtml(prefillData?.organizationName || '')}" />
           </div>
           <div>
             <label style="font-size:9.5px; font-weight:800;">Etap No</label>
@@ -2846,27 +2898,27 @@ const AvigenRaceTracker = {
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns:0.85fr 0.95fr 0.8fr 0.85fr 1fr; gap:5px;">
+        <div style="display:grid; grid-template-columns:0.85fr 0.95fr 0.9fr 0.8fr 1fr; gap:5px;">
           <div>
-            <label style="font-size:9px; font-weight:800;">Mesafe (km)</label>
-            <input type="number" step="0.1" id="newRaceDistanceKm" class="ios-input" style="font-weight:900; color:#0052cc;" value="${prefillData?.distanceKm || 380}" oninput="AvigenRaceTracker.onCreateDistanceInput(this.value)" />
+            <label style="font-size:9px; font-weight:800;">Mesafe (km) *</label>
+            <input type="number" step="0.001" id="newRaceDistanceKm" class="ios-input" style="font-weight:900; color:#0052cc;" placeholder="Örn: 250" value="${prefillData?.distanceKm || ''}" oninput="AvigenRaceTracker.onCreateDistanceInput(this.value)" />
           </div>
           <div>
-            <label style="font-size:9px; font-weight:800;">Salım Tarihi</label>
+            <label style="font-size:9px; font-weight:800;">Salım Tarihi *</label>
             <input type="date" id="newRaceReleaseDate" class="ios-input" value="${todayIso}" />
           </div>
           <div>
-            <label style="font-size:9px; font-weight:800;">Salım Saati</label>
-            <input type="time" id="newRaceReleaseTime" class="ios-input" value="${escapeHtml(prefillData?.releaseTime || '06:45')}" />
+            <label style="font-size:9px; font-weight:800;">Salım Saati *</label>
+            <input type="time" step="1" id="newRaceReleaseTime" class="ios-input" value="${escapeHtml(prefillData?.releaseTime || '')}" />
           </div>
           <div>
             <label style="font-size:9px; font-weight:800;">Klasman Kuşu</label>
-            <input type="number" id="newRaceCompetitors" class="ios-input" value="${prefillData?.totalCompetitors || 1500}" />
+            <input type="number" id="newRaceCompetitors" class="ios-input" placeholder="Opsiyonel" value="${prefillData?.totalCompetitors || ''}" />
           </div>
           <div>
-            <label style="font-size:9px; font-weight:800;">Puanlama / Tür</label>
+            <label style="font-size:9px; font-weight:800;">AVIGEN Puan Türü</label>
             <select id="newRaceScoringSystem" class="ios-select">
-              <option value="FCI / %25 Klasman Puanı" selected>FCI / %25 Klasman</option>
+              <option value="AVIGEN Puanı (%25 Klasman Formülü)" selected>AVIGEN Puanı</option>
               <option value="Dernek 100 Tam Puan">Dernek 100 Puan</option>
               <option value="Kümesüstü Antrenman / Etap">Kümesüstü Uçuş</option>
               <option value="As Kuş Katsayılı">As Kuş Katsayılı</option>
@@ -2874,20 +2926,20 @@ const AvigenRaceTracker = {
           </div>
         </div>
         <input type="hidden" id="newRaceSeasonYear" value="${escapeHtml(prefillData?.seasonYear || '2026 Sezonu')}" />
-        <input type="hidden" id="newRaceType" value="${escapeHtml(this.detectRaceTypeByKm(prefillData?.distanceKm || 380))}" />
-        <input type="hidden" id="newRaceWeather" value="${escapeHtml(prefillData?.weather || 'Açık • KKD 12 km/s • 19°C')}" />
+        <input type="hidden" id="newRaceType" value="${escapeHtml(this.detectRaceTypeByKm(prefillData?.distanceKm || 0))}" />
+        <input type="hidden" id="newRaceWeather" value="${escapeHtml(prefillData?.weather || '')}" />
       `;
     } else {
       // B. BÜYÜK ÖDÜLLÜ YARIŞLAR ('GRAND_PRIZE')
       categorySpecificFieldsHtml = `
         <div style="display:grid; grid-template-columns:1.1fr 1.1fr 0.9fr; gap:6px;">
           <div>
-            <label style="font-size:9.5px; font-weight:800;">Organizasyon Adı</label>
-            <input type="text" id="newRaceOrgName" class="ios-input" placeholder="Örn: Derby İstanbul OLR / Algarve" value="${escapeHtml(prefillData?.organizationName || 'Uluslararası Derby / OLR')}" />
+            <label style="font-size:9.5px; font-weight:800;">Organizasyon Adı *</label>
+            <input type="text" id="newRaceOrgName" class="ios-input" placeholder="Örn: Derby İstanbul OLR" value="${escapeHtml(prefillData?.organizationName || '')}" />
           </div>
           <div>
-            <label style="font-size:9.5px; font-weight:800;">Yarış Adı</label>
-            <input type="text" id="newRaceCodeTitle" class="ios-input" placeholder="Örn: 2026 BÜYÜK FİNAL 505 KM" value="${escapeHtml(prefillData?.codeTitle || '2026 DERBY BÜYÜK FİNAL 505 KM')}" />
+            <label style="font-size:9.5px; font-weight:800;">Yarış / Etap Adı *</label>
+            <input type="text" id="newRaceCodeTitle" class="ios-input" placeholder="Örn: 2026 BÜYÜK FİNAL" value="${escapeHtml(prefillData?.codeTitle || '')}" />
           </div>
           <div>
             <label style="font-size:9.5px; font-weight:800;">Organizasyon Türü</label>
@@ -2910,24 +2962,24 @@ const AvigenRaceTracker = {
           <div>
             <label style="font-size:9px; font-weight:800;">Etap Aşaması</label>
             <select id="newRaceStageType" class="ios-select">
-              <option value="1. Eleme Etabı">1. Eleme Etabı</option>
-              <option value="2. Eleme / Hot Spot">2. Eleme / Hot Spot</option>
-              <option value="Yarı Final">Yarı Final</option>
-              <option value="Büyük Final" selected>Büyük Final</option>
-              <option value="Tek Etap Final">Tek Etap Final</option>
+              <option value="1. Eleme Etabı" ${prefillData?.stageType === '1. Eleme Etabı' ? 'selected' : ''}>1. Eleme Etabı</option>
+              <option value="2. Eleme / Hot Spot" ${prefillData?.stageType === '2. Eleme / Hot Spot' ? 'selected' : ''}>2. Eleme / Hot Spot</option>
+              <option value="Yarı Final" ${prefillData?.stageType === 'Yarı Final' ? 'selected' : ''}>Yarı Final</option>
+              <option value="Büyük Final" ${!prefillData?.stageType || prefillData?.stageType === 'Büyük Final' ? 'selected' : ''}>Büyük Final</option>
+              <option value="Tek Etap Final" ${prefillData?.stageType === 'Tek Etap Final' ? 'selected' : ''}>Tek Etap Final</option>
             </select>
           </div>
           <div>
             <label style="font-size:9px; font-weight:800;">Katılım No</label>
-            <input type="text" id="newRaceRegNumber" class="ios-input" placeholder="TR-OLR-408" value="${escapeHtml(prefillData?.registrationNumber || 'OLR-2026-108')}" />
+            <input type="text" id="newRaceRegNumber" class="ios-input" placeholder="Opsiyonel" value="${escapeHtml(prefillData?.registrationNumber || '')}" />
           </div>
           <div>
             <label style="font-size:9px; font-weight:800;">Katılım Ücreti (TL)</label>
-            <input type="number" id="newRaceEntryFee" class="ios-input" placeholder="5000" value="${prefillData?.entryFeeTl ?? 5000}" />
+            <input type="number" id="newRaceEntryFee" class="ios-input" placeholder="Opsiyonel" value="${prefillData?.entryFeeTl ?? ''}" />
           </div>
           <div>
             <label style="font-size:9px; font-weight:800;">Ödül Bilgisi / Havuzu</label>
-            <input type="text" id="newRacePrizePool" class="ios-input" placeholder="1.lik 250.000 TL" value="${escapeHtml(prefillData?.prizePoolInfo || '1.lik Ödülü: 250.000 TL + Kupa')}" />
+            <input type="text" id="newRacePrizePool" class="ios-input" placeholder="Örn: 1.lik Kupası / Ödül" value="${escapeHtml(prefillData?.prizePoolInfo || '')}" />
           </div>
         </div>
 
@@ -2935,7 +2987,7 @@ const AvigenRaceTracker = {
         <div style="background:linear-gradient(135deg,#fffbeb,#fef2f2); border:2px solid #f59e0b; border-radius:10px; padding:9px 10px; display:flex; flex-direction:column; gap:7px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px;">
             <span style="font-size:11px; font-weight:900; color:#b45309;">🧭 DERBY / BÜYÜK YARIŞ SALIM &amp; VARIŞ (KÜMES) KOORDİNATLARI</span>
-            <span id="newRaceLiveCoordKmText" style="font-size:11.5px; font-weight:900; color:#047857;">📏 ${prefillData?.distanceKm || 505} km</span>
+            <span id="newRaceLiveCoordKmText" style="font-size:11.5px; font-weight:900; color:#047857;">📏 ${prefillData?.distanceKm ? `${prefillData.distanceKm} km` : 'Koordinat veya Mesafe Girin'}</span>
           </div>
           <div style="display:flex; flex-direction:column; gap:7px;">
             <div style="background:#fff5f5; border:1.5px solid #ef4444; border-radius:8px; padding:8px 9px;">
@@ -2954,31 +3006,31 @@ const AvigenRaceTracker = {
             </div>
           </div>
           <div>
-            <label style="font-size:9px; font-weight:800;">Salım Noktası / Etap Mevkii Adı</label>
-            <input type="text" id="newRaceReleasePoint" class="ios-input" style="font-weight:800;" value="${escapeHtml(prefillData?.releasePoint || 'Sivas (505 km Final)')}" />
+            <label style="font-size:9px; font-weight:800;">Salım Noktası / Etap Mevkii Adı *</label>
+            <input type="text" id="newRaceReleasePoint" class="ios-input" style="font-weight:800;" placeholder="Örn: Sivas / Aksaray" value="${escapeHtml(prefillData?.releasePoint || '')}" />
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns:0.85fr 0.9fr 0.9fr 0.8fr 0.9fr; gap:5px;">
+        <div style="display:grid; grid-template-columns:0.85fr 0.9fr 0.9fr 0.9fr 0.85fr; gap:5px;">
           <div>
-            <label style="font-size:9px; font-weight:800;">Mesafe (km)</label>
-            <input type="number" step="0.1" id="newRaceDistanceKm" class="ios-input" style="font-weight:900; color:#b45309;" value="${prefillData?.distanceKm || 505}" />
+            <label style="font-size:9px; font-weight:800;">Mesafe (km) *</label>
+            <input type="number" step="0.001" id="newRaceDistanceKm" class="ios-input" style="font-weight:900; color:#b45309;" placeholder="Örn: 505" value="${prefillData?.distanceKm || ''}" oninput="AvigenRaceTracker.onCreateDistanceInput(this.value)" />
           </div>
           <div>
             <label style="font-size:9px; font-weight:800;">Kayıt Tarihi</label>
             <input type="date" id="newRaceRegDate" class="ios-input" value="${todayIso}" />
           </div>
           <div>
-            <label style="font-size:9px; font-weight:800;">Salım Tarihi</label>
+            <label style="font-size:9px; font-weight:800;">Salım Tarihi *</label>
             <input type="date" id="newRaceReleaseDate" class="ios-input" value="${todayIso}" />
           </div>
           <div>
-            <label style="font-size:9px; font-weight:800;">Salım Saati</label>
-            <input type="time" id="newRaceReleaseTime" class="ios-input" value="${escapeHtml(prefillData?.releaseTime || '06:30')}" />
+            <label style="font-size:9px; font-weight:800;">Salım Saati *</label>
+            <input type="time" step="1" id="newRaceReleaseTime" class="ios-input" value="${escapeHtml(prefillData?.releaseTime || '')}" />
           </div>
           <div>
             <label style="font-size:9px; font-weight:800;">Toplam Kuş</label>
-            <input type="number" id="newRaceCompetitors" class="ios-input" value="${prefillData?.totalCompetitors || 2400}" />
+            <input type="number" id="newRaceCompetitors" class="ios-input" placeholder="Opsiyonel" value="${prefillData?.totalCompetitors || ''}" />
           </div>
         </div>
       `;
@@ -3000,42 +3052,40 @@ const AvigenRaceTracker = {
 
         ${categorySpecificFieldsHtml}
 
-        <!-- MEVCUT AVIGEN KUŞ VERİ TABANINDAN KUŞ SEÇİMİ (Mükerrer Kayıt Korumalı) -->
+        <!-- MEVCUT AVIGEN KUŞ VERİ TABANINDAN KUŞ SEÇİMİ (Mükerrer Kayıt ve Aktif Yuva Korumalı) -->
         <div style="margin-top:2px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:5px;">
             <label style="font-size:10.5px; font-weight:900; color:var(--ios-text);">🕊️ Katılacak Kuşları Seçin (${loftBirds.length} Kuş)</label>
-            <div style="display:flex; gap:4px;">
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.8px;" onclick="document.querySelectorAll('.race-bird-chk:not(:disabled)').forEach(c => c.checked = (c.getAttribute('data-role')==='RACER'))">Sadece Yarışçılar</button>
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.8px;" onclick="document.querySelectorAll('.race-bird-chk:not(:disabled)').forEach(c => c.checked = true)">Tümünü Seç</button>
+            <div style="display:flex; gap:4px; flex-wrap:wrap;">
+              <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.8px;" onclick="document.querySelectorAll('.race-bird-chk:not(:disabled)').forEach(c => c.checked = (c.getAttribute('data-role')==='RACER' && c.getAttribute('data-in-nest')!=='1' && c.getAttribute('data-resting')!=='1'))">Boştaki Yarışçılar</button>
+              <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.8px;" onclick="document.querySelectorAll('.race-bird-chk:not(:disabled)').forEach(c => c.checked = (c.getAttribute('data-in-nest')!=='1' && c.getAttribute('data-resting')!=='1'))">Uçabilirleri Seç</button>
               <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.8px;" onclick="document.querySelectorAll('.race-bird-chk:not(:disabled)').forEach(c => c.checked = false)">Temizle</button>
             </div>
           </div>
           <div style="max-height:175px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; background:var(--ios-card-alt); border:1px solid var(--ios-border); border-radius:10px; padding:7px;">
-            ${loftBirds.map((b, idx) => {
+            ${loftBirds.map((b) => {
               const rUp = b.ring.toUpperCase();
+              const rNorm = normHelper(b.ring);
               const gpLock = lockedGrandPrizeMap.get(rUp);
-              // Eğer kuş bir Büyük Yarışa (Derby/OLR) teslim edilmişse:
-              // - Kümesüstü (LOFT_ENDURANCE) ve Dernek (CLUB_RACE) yarışlarına seçilemez (çünkü kuş kümeste değil!)
-              // - Başka bir Büyük Yarış organizasyonuna da seçilemez (yalnızca aynı Derby organizasyonunun sonraki etabına seçilebilir!)
               const isSameGrandOrgStage = categoryCode === 'GRAND_PRIZE' && gpLock && prefillOrgNorm && gpLock.organizationName.trim().toLowerCase() === prefillOrgNorm;
               const isLockedByGrandPrize = Boolean(gpLock && !isSameGrandOrgStage);
-
-              const isChecked = isLockedByGrandPrize
-                ? false
-                : (prefillRingsSet ? prefillRingsSet.has(rUp) : (b.roleCategory === 'RACER' ? idx < 5 : idx < 2));
-              const inNest = activeNestRings.has(rUp);
+              const inNest = activeNestRings.has(rUp) || (rNorm && activeNestNormRings.has(rNorm));
               const isResting = b.birdStatus === 'RESTING';
+
+              const isChecked = (isLockedByGrandPrize || inNest || isResting)
+                ? false
+                : (prefillRingsSet ? prefillRingsSet.has(rUp) : false);
               const histCount = this.getBirdRaceHistory(b.ring).filter(h => h.resultStatus === 'ENTERED').length;
               return `
-                <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:${isLockedByGrandPrize ? '#fef2f2' : 'var(--ios-card)'}; border:1px solid ${isLockedByGrandPrize ? '#fecaca' : 'var(--ios-border)'}; border-radius:8px; padding:5px 8px; cursor:${isLockedByGrandPrize ? 'not-allowed' : 'pointer'}; opacity:${isLockedByGrandPrize ? '0.68' : '1'};">
+                <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; background:${isLockedByGrandPrize ? '#fef2f2' : (inNest ? '#fffbeb' : 'var(--ios-card)')}; border:1px solid ${isLockedByGrandPrize ? '#fecaca' : (inNest ? '#fde68a' : 'var(--ios-border)')}; border-radius:8px; padding:5px 8px; cursor:${isLockedByGrandPrize ? 'not-allowed' : 'pointer'}; opacity:${isLockedByGrandPrize ? '0.68' : '1'};">
                   <div style="display:flex; align-items:center; gap:7px; min-width:0;">
-                    <input type="checkbox" class="race-bird-chk" value="${escapeHtml(b.ring)}" data-name="${escapeHtml(b.name)}" data-flag="${b.flag || '🇹🇷'}" data-role="${b.roleCategory || 'RACER'}" data-locked-org="${gpLock ? escapeHtml(gpLock.organizationName) : ''}" ${isChecked ? 'checked' : ''} ${isLockedByGrandPrize ? 'disabled' : ''} style="width:15px; height:15px; accent-color:#0066ff;" />
+                    <input type="checkbox" class="race-bird-chk" value="${escapeHtml(b.ring)}" data-name="${escapeHtml(b.name)}" data-flag="${b.flag || '🇹🇷'}" data-role="${b.roleCategory || 'RACER'}" data-in-nest="${inNest ? '1' : '0'}" data-resting="${isResting ? '1' : '0'}" data-locked-org="${gpLock ? escapeHtml(gpLock.organizationName) : ''}" ${isChecked ? 'checked' : ''} ${isLockedByGrandPrize ? 'disabled' : ''} style="width:15px; height:15px; accent-color:#0066ff;" />
                     <div style="min-width:0;">
                       <div style="font-size:10.8px; font-weight:900; color:var(--ios-text); display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
                         <span>${escapeHtml(b.name)}</span>
                         <span style="font-size:9px; color:${b.sex === 'F' ? '#db2777' : '#0284c7'};">${b.sex === 'F' ? '♀' : '♂'}</span>
                         ${gpLock ? `<span class="gene-badge gene-gold" style="font-size:7.5px; padding:1px 5px; background:#fef3c7; border-color:#f59e0b; color:#b45309;">🔒 ${escapeHtml(gpLock.organizationName)} Teslim Edildi</span>` : ''}
-                        ${inNest ? `<span class="gene-badge gene-gold" style="font-size:7.5px; padding:1px 4px;">🪺 Yuvada</span>` : ''}
+                        ${inNest ? `<span class="gene-badge gene-gold" style="font-size:7.5px; padding:1px 4px;">🪺 Yuvada (Otomatik Seçilmez)</span>` : ''}
                         ${isResting ? `<span class="gene-badge gene-red" style="font-size:7.5px; padding:1px 4px;">🟠 Dinlenmede</span>` : ''}
                       </div>
                       <div style="font-size:9px; font-weight:700; color:#0066ff;">
@@ -3069,8 +3119,10 @@ const AvigenRaceTracker = {
       </div>
     `;
 
-    if (categoryCode === 'CLUB_RACE' && !prefillData?.distanceKm) {
-      this.onCreateRaceCitySelectChange();
+    if (prefillData?.releaseCityId && !prefillData?.distanceKm) {
+      this.onCreateRaceCitySelectChange('rel_city');
+    } else if (prefillData?.releaseCoords && (prefillData?.loftCoords || savedLoftGps)) {
+      this.onCreateRaceCoordinateInput();
     }
   },
 
@@ -3215,65 +3267,103 @@ const AvigenRaceTracker = {
 
   onCreateRaceCitySelectChange(changedField = '') {
     if (typeof AvigenGenesisAI === 'undefined') return;
-    const relId = document.getElementById('newRaceRelCitySelect')?.value || 'ankara';
-    const loftId = document.getElementById('newRaceLoftCitySelect')?.value || 'bursa';
+    const relId = document.getElementById('newRaceRelCitySelect')?.value || '';
+    const loftId = document.getElementById('newRaceLoftCitySelect')?.value || '';
     const relDistEl = document.getElementById('newRaceRelDistSelect');
     const loftDistEl = document.getElementById('newRaceLoftDistSelect');
 
     if (changedField === 'rel_city' && relDistEl && typeof AvigenGenesisAI.getDistrictsForProvince === 'function') {
-      const dists = AvigenGenesisAI.getDistrictsForProvince(relId);
-      relDistEl.innerHTML = dists.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+      if (relId) {
+        const dists = AvigenGenesisAI.getDistrictsForProvince(relId);
+        relDistEl.innerHTML = dists.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+      } else {
+        relDistEl.innerHTML = '<option value="">— Önce İl Seçin —</option>';
+      }
     }
     if (changedField === 'loft_city' && loftDistEl && typeof AvigenGenesisAI.getDistrictsForProvince === 'function') {
-      const dists = AvigenGenesisAI.getDistrictsForProvince(loftId);
-      loftDistEl.innerHTML = dists.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+      if (loftId) {
+        const dists = AvigenGenesisAI.getDistrictsForProvince(loftId);
+        loftDistEl.innerHTML = dists.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+      } else {
+        loftDistEl.innerHTML = '<option value="">— Önce İl Seçin —</option>';
+      }
     }
 
-    const relDistId = relDistEl?.value || 'merkez';
-    const loftDistId = loftDistEl?.value || 'merkez';
-    const relNode = typeof AvigenGenesisAI.resolveProvinceAndDistrictNode === 'function'
-      ? AvigenGenesisAI.resolveProvinceAndDistrictNode(relId, relDistId, null, 'ankara')
-      : AvigenGenesisAI.findGeoNodeByNameOrId(relId, 'ankara');
-    const loftNode = typeof AvigenGenesisAI.resolveProvinceAndDistrictNode === 'function'
-      ? AvigenGenesisAI.resolveProvinceAndDistrictNode(loftId, loftDistId, null, 'bursa')
-      : AvigenGenesisAI.findGeoNodeByNameOrId(loftId, 'bursa');
-    const route = AvigenGenesisAI.calculateHaversineRoute(relNode, loftNode, 0, 'calm', 10);
-
-    const shortRel = String(relNode.name || '').replace(/^\d{2}\s*-\s*/, '').split(' (')[0].trim();
     const stageNum = document.getElementById('newRaceStageNumber')?.value || '1';
     const titleEl = document.getElementById('newRaceCodeTitle');
     const ptEl = document.getElementById('newRaceReleasePoint');
     const coordEl = document.getElementById('newRaceReleaseCoords');
     const loftCoordEl = document.getElementById('newRaceLoftCoords');
-    const kmEl = document.getElementById('newRaceDistanceKm');
 
-    if (titleEl && (changedField === '' || changedField.startsWith('rel_'))) {
-      titleEl.value = `${shortRel.toUpperCase()} – 2026 / ${stageNum}. ETAP`;
+    if (relId && (changedField === '' || changedField.startsWith('rel_'))) {
+      const relDistId = relDistEl?.value || 'merkez';
+      const relNode = typeof AvigenGenesisAI.resolveProvinceAndDistrictNode === 'function'
+        ? AvigenGenesisAI.resolveProvinceAndDistrictNode(relId, relDistId, null, relId)
+        : AvigenGenesisAI.findGeoNodeByNameOrId(relId, relId);
+      if (relNode) {
+        const shortRel = String(relNode.name || '').replace(/^\d{2}\s*-\s*/, '').split(' (')[0].trim();
+        if (titleEl && !titleEl.value.trim()) {
+          titleEl.value = `${shortRel.toUpperCase()} – ${stageNum}. ETAP`;
+        }
+        if (ptEl) ptEl.value = relNode.name;
+        if (coordEl && relNode.lat && relNode.lon) {
+          coordEl.value = `${Number(relNode.lat).toFixed(4)}, ${Number(relNode.lon).toFixed(4)}`;
+        }
+      }
     }
-    if (ptEl && (changedField === '' || changedField.startsWith('rel_'))) {
-      ptEl.value = relNode.name;
+
+    if (loftId && (changedField === '' || changedField.startsWith('loft_'))) {
+      const loftDistId = loftDistEl?.value || 'merkez';
+      const loftNode = typeof AvigenGenesisAI.resolveProvinceAndDistrictNode === 'function'
+        ? AvigenGenesisAI.resolveProvinceAndDistrictNode(loftId, loftDistId, null, loftId)
+        : AvigenGenesisAI.findGeoNodeByNameOrId(loftId, loftId);
+      if (loftNode && loftCoordEl && loftNode.lat && loftNode.lon) {
+        loftCoordEl.value = `${Number(loftNode.lat).toFixed(4)}, ${Number(loftNode.lon).toFixed(4)}`;
+      }
     }
-    if (coordEl && relNode.lat && relNode.lon && (changedField === '' || changedField.startsWith('rel_'))) {
-      coordEl.value = `${Number(relNode.lat).toFixed(4)}, ${Number(relNode.lon).toFixed(4)}`;
-    }
-    if (loftCoordEl && loftNode.lat && loftNode.lon && (changedField === '' || changedField.startsWith('loft_'))) {
-      loftCoordEl.value = `${Number(loftNode.lat).toFixed(4)}, ${Number(loftNode.lon).toFixed(4)}`;
-    }
-    if (kmEl) kmEl.value = route.crowFliesKm;
-    this.onCreateDistanceInput(route.crowFliesKm);
+
+    this.onCreateRaceCoordinateInput();
   },
 
   onCreateDistanceInput(kmVal) {
     const sel = document.getElementById('newRaceType');
     if (sel) sel.value = this.detectRaceTypeByKm(kmVal);
+    const liveBannerTxt = document.getElementById('newRaceLiveCoordKmText');
+    const num = parseFloat(kmVal);
+    if (liveBannerTxt) {
+      if (!isNaN(num) && num > 0) {
+        const meters = Math.round(num * 1000).toLocaleString('tr-TR');
+        liveBannerTxt.textContent = `${num} km (${meters} Metre)`;
+      } else {
+        liveBannerTxt.textContent = 'Koordinat veya Mesafe Girin';
+      }
+    }
   },
 
   saveNewRaceFromModal() {
     const category = this.createModalCategory || 'CLUB_RACE';
-    const codeTitle = (document.getElementById('newRaceCodeTitle')?.value || 'YENİ YARIŞ – 2026').trim();
-    const releasePoint = (document.getElementById('newRaceReleasePoint')?.value || 'Salım Noktası').trim();
+    const codeTitle = (document.getElementById('newRaceCodeTitle')?.value || '').trim();
+    const releasePoint = (document.getElementById('newRaceReleasePoint')?.value || '').trim();
     const releaseCoords = (document.getElementById('newRaceReleaseCoords')?.value || '').trim();
     const loftCoords = (document.getElementById('newRaceLoftCoords')?.value || '').trim();
+    const rawOrgName = (document.getElementById('newRaceOrgName')?.value || '').trim();
+    const distanceKm = parseFloat(document.getElementById('newRaceDistanceKm')?.value);
+    const releaseDate = (document.getElementById('newRaceReleaseDate')?.value || '').trim();
+    const releaseTime = (document.getElementById('newRaceReleaseTime')?.value || '').trim();
+
+    const missingFields = [];
+    if (category === 'GRAND_PRIZE' && !rawOrgName) missingFields.push('Organizasyon Adı');
+    if (!codeTitle) missingFields.push('Yarış / Etap Adı');
+    if (!releasePoint) missingFields.push('Salım Noktası Adı');
+    if (isNaN(distanceKm) || distanceKm <= 0) missingFields.push('Mesafe (km)');
+    if (!releaseDate) missingFields.push('Salım Tarihi');
+    if (!releaseTime) missingFields.push('Salım Saati');
+
+    if (missingFields.length > 0) {
+      alert(`⚠️ Lütfen zorunlu yarış bilgilerini eksiksiz girin:\n\n• ${missingFields.join('\n• ')}`);
+      return;
+    }
+
     if (loftCoords) {
       try {
         localStorage.setItem('avigen_saved_loft_gps_coords_v1', loftCoords);
@@ -3283,20 +3373,19 @@ const AvigenRaceTracker = {
         }
       } catch (e) {}
     }
-    const distanceKm = parseFloat(document.getElementById('newRaceDistanceKm')?.value) || (category === 'LOFT_ENDURANCE' ? 50 : 350);
-    const releaseDate = document.getElementById('newRaceReleaseDate')?.value || new Date().toISOString().slice(0, 10);
-    const releaseTime = document.getElementById('newRaceReleaseTime')?.value || '06:45';
-    const raceType = document.getElementById('newRaceType')?.value || this.detectRaceTypeByKm(distanceKm);
-    const totalCompetitors = parseInt(document.getElementById('newRaceCompetitors')?.value, 10) || (category === 'LOFT_ENDURANCE' ? null : 1200);
-    const weather = (document.getElementById('newRaceWeather')?.value || 'Açık Hava').trim();
 
-    const organizationName = (document.getElementById('newRaceOrgName')?.value || (category === 'LOFT_ENDURANCE' ? 'Kendi Kümesim' : (category === 'GRAND_PRIZE' ? 'Uluslararası Derby / OLR' : 'Posta Güvercini Derneği'))).trim();
+    const raceType = document.getElementById('newRaceType')?.value || this.detectRaceTypeByKm(distanceKm);
+    const compParsed = parseInt(document.getElementById('newRaceCompetitors')?.value, 10);
+    const totalCompetitors = (!isNaN(compParsed) && compParsed > 0) ? compParsed : null;
+    const weather = (document.getElementById('newRaceWeather')?.value || '').trim();
+
+    const organizationName = rawOrgName || (category === 'LOFT_ENDURANCE' ? 'Kendi Kümesim' : 'Kümesüstü & Dernek Yarışı');
     const organizationType = document.getElementById('newRaceOrgType')?.value || (category === 'GRAND_PRIZE' ? 'One Loft Race (OLR)' : (category === 'CLUB_RACE' ? 'Resmi Dernek' : 'Kümes İçi'));
     const seasonYear = (document.getElementById('newRaceSeasonYear')?.value || String(releaseDate).slice(0, 4) || '2026').trim();
     const stageNumber = parseInt(document.getElementById('newRaceStageNumber')?.value, 10) || 1;
     const stageType = document.getElementById('newRaceStageType')?.value || (category === 'CLUB_RACE' ? `${stageNumber}. Etap` : (category === 'GRAND_PRIZE' ? 'Büyük Final' : 'Haftalık Performans'));
     const formatType = document.getElementById('newRaceFormatType')?.value || 'Standart';
-    const scoringSystem = document.getElementById('newRaceScoringSystem')?.value || 'FCI / %25 Klasman Puanı';
+    const scoringSystem = document.getElementById('newRaceScoringSystem')?.value || 'AVIGEN Puanı (%25 Klasman Formülü)';
     const registrationNumber = (document.getElementById('newRaceRegNumber')?.value || '').trim();
     const registrationDate = document.getElementById('newRaceRegDate')?.value || releaseDate;
     const entryFeeRaw = document.getElementById('newRaceEntryFee')?.value;
@@ -3687,14 +3776,14 @@ const AvigenRaceTracker = {
     const catMeta = this.CATEGORIES[ev.category] || this.CATEGORIES.CLUB_RACE;
     titleEl.textContent = `${catMeta.icon} Yarış Durumu & Sonucu — ${entry.birdName}`;
     const arrDate = entry.arrivalDate || ev.releaseDate;
-    const arrTime = entry.arrivalTime || '12:00';
+    const arrTime = entry.arrivalTime || '';
     const durMin = entry.durationMinutes || '';
     const rankVal = entry.rank || '';
-    const compVal = entry.totalCompetitors || ev.totalCompetitors || 1450;
+    const compVal = entry.totalCompetitors || ev.totalCompetitors || '';
     const ptsVal = entry.points !== null && entry.points !== undefined ? entry.points : '';
     const prizeTlVal = entry.wonPrizeAmountTl !== null && entry.wonPrizeAmountTl !== undefined ? entry.wonPrizeAmountTl : '';
     const awardTitleVal = entry.wonAwardTitle || '';
-    const weatherVal = entry.weather || ev.weather || 'Açık Hava';
+    const weatherVal = entry.weather || ev.weather || '';
     const notesVal = entry.notes || '';
     const curStatus = entry.birdStatus || (entry.resultStatus === 'ENTERED' ? 'RETURNED' : 'AWAITING');
 
@@ -3708,7 +3797,7 @@ const AvigenRaceTracker = {
             <span class="gene-badge ${catMeta.badgeClass}" style="font-size:8.5px;">${escapeHtml(catMeta.title)}</span>
           </div>
           <div style="font-size:9.8px; color:var(--ios-subtext); margin-top:2px;">
-            🏁 <strong>${escapeHtml(ev.codeTitle)}</strong> (${escapeHtml(ev.stageType || 'Etap')}) • Mesafe: <strong>${ev.distanceKm} km</strong> • Salım: ${escapeHtml(ev.releaseDateLabel)} ${escapeHtml(ev.releaseTime || '06:45')}
+            🏁 <strong>${escapeHtml(ev.codeTitle)}</strong> (${escapeHtml(ev.stageType || 'Etap')}) • Mesafe: <strong>${ev.distanceKm} km</strong> • Salım: ${escapeHtml(ev.releaseDateLabel)} ${escapeHtml(ev.releaseTime || '—')}
           </div>
         </div>
 
@@ -3721,18 +3810,18 @@ const AvigenRaceTracker = {
           </select>
         </div>
 
-        <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+        <div style="display:grid; grid-template-columns:1fr 1.05fr 0.9fr; gap:6px;">
           <div>
             <label style="font-size:9.5px; font-weight:800;">Eve Dönüş Tarihi</label>
             <input type="date" id="resArrivalDate" class="ios-input" value="${escapeHtml(arrDate)}" onchange="AvigenRaceTracker.previewResultModalMetrics('${ev.id}')" />
           </div>
           <div>
-            <label style="font-size:9.5px; font-weight:800;">Eve Dönüş Saati</label>
-            <input type="time" id="resArrivalTime" class="ios-input" value="${escapeHtml(arrTime)}" oninput="AvigenRaceTracker.previewResultModalMetrics('${ev.id}')" />
+            <label style="font-size:9.5px; font-weight:800;">Dönüş Saati (SS:DD:ss)</label>
+            <input type="time" step="1" id="resArrivalTime" class="ios-input" value="${escapeHtml(arrTime)}" oninput="AvigenRaceTracker.previewResultModalMetrics('${ev.id}')" />
           </div>
           <div>
             <label style="font-size:9.5px; font-weight:800;">Uçuş Süresi (Dk)</label>
-            <input type="number" id="resDurationMin" class="ios-input" placeholder="Otomatik" value="${durMin}" oninput="AvigenRaceTracker.previewResultModalMetrics('${ev.id}', true)" />
+            <input type="number" step="0.01" id="resDurationMin" class="ios-input" placeholder="Otomatik" value="${durMin}" oninput="AvigenRaceTracker.previewResultModalMetrics('${ev.id}', true)" />
           </div>
         </div>
 
@@ -3743,12 +3832,15 @@ const AvigenRaceTracker = {
           </div>
           <div>
             <label style="font-size:9.5px; font-weight:800;">Toplam Katılımcı Kuş</label>
-            <input type="number" id="resCompetitors" class="ios-input" value="${compVal}" min="1" oninput="AvigenRaceTracker.previewResultModalMetrics('${ev.id}')" />
+            <input type="number" id="resCompetitors" class="ios-input" placeholder="Opsiyonel" value="${compVal}" min="1" oninput="AvigenRaceTracker.previewResultModalMetrics('${ev.id}')" />
           </div>
           <div>
-            <label style="font-size:9.5px; font-weight:800;">Klasman Puanı</label>
+            <label style="font-size:9.5px; font-weight:800;">AVIGEN Puanı</label>
             <input type="number" step="0.1" id="resPoints" class="ios-input" placeholder="Otomatik" value="${ptsVal}" />
           </div>
+        </div>
+        <div style="font-size:8.6px; color:var(--ios-subtext); margin-top:-3px;">
+          ℹ️ <strong>AVIGEN Puanı</strong>, derece, katılımcı kuş sayısı ve mesafe katsayısına göre programın kendi performans formülüyle hesaplanır (isterseniz dernek puanını elle girebilirsiniz).
         </div>
 
         ${ev.category === 'GRAND_PRIZE' || ev.category === 'CLUB_RACE' ? `
@@ -3965,7 +4057,7 @@ const AvigenRaceTracker = {
     }
   },
 
-  // Tek dokunuşla "⚡ Şimdi İndi" (Eve Döndü) kaydı
+  // Tek dokunuşla "⚡ Şimdi İndi" (Gerçek duvar saati SS:DD:ss ile Eve Döndü kaydı — sahte/tahmini varış saati üretmez!)
   stampInstantBirdArrival(raceId, ring, skipRender = false, forcedRank = null) {
     const ev = this.events.find(e => e.id === raceId);
     if (!ev) return;
@@ -3973,27 +4065,16 @@ const AvigenRaceTracker = {
     if (!entry) return;
 
     const now = new Date();
-    const hh = String(now.getHours()).padStart(2, '0');
-    const mm = String(now.getMinutes()).padStart(2, '0');
-    let nowTimeStr = `${hh}:${mm}`;
-
-    const relDate = ev.releaseDate || now.toISOString().slice(0, 10);
-    let calc = this.calculateFlightMetrics(ev.distanceKm, relDate, ev.releaseTime || '06:45', relDate, nowTimeStr, null);
-    if (!calc.durationMinutes || calc.durationMinutes <= 5) {
-      const estDurMin = Math.max(20, Math.round(((ev.distanceKm || 60) * 1000) / 1365));
-      const relParts = String(ev.releaseTime || '06:45').split(':');
-      const relTotalMin = (parseInt(relParts[0], 10) || 6) * 60 + (parseInt(relParts[1], 10) || 45) + estDurMin;
-      const arrH = String(Math.floor((relTotalMin % 1440) / 60)).padStart(2, '0');
-      const arrM = String(relTotalMin % 60).padStart(2, '0');
-      nowTimeStr = `${arrH}:${arrM}`;
-      calc = this.calculateFlightMetrics(ev.distanceKm, relDate, ev.releaseTime || '06:45', relDate, nowTimeStr, estDurMin);
-    }
+    const nowDateStr = this.getLocalIsoDateString(now);
+    const nowTimeStr = this.getLocalWallClockTimeWithSeconds(now);
+    const relDate = ev.releaseDate || nowDateStr;
+    const calc = this.calculateFlightMetrics(ev.distanceKm, relDate, ev.releaseTime || '', nowDateStr, nowTimeStr, null);
 
     const existingEnteredCount = (ev.entries || []).filter(e => e.resultStatus === 'ENTERED').length;
     entry.birdStatus = 'RETURNED';
     entry.manualLostConfirmed = false;
     entry.resultStatus = 'ENTERED';
-    entry.arrivalDate = relDate;
+    entry.arrivalDate = nowDateStr;
     entry.arrivalTime = nowTimeStr;
     entry.durationMinutes = calc.durationMinutes;
     entry.durationLabel = calc.durationLabel;
@@ -4001,8 +4082,8 @@ const AvigenRaceTracker = {
     entry.rank = forcedRank || entry.rank || (existingEnteredCount + 1);
     entry.totalCompetitors = ev.totalCompetitors || ev.entries.length || 1;
     entry.points = this.calculateOfficialPoints(entry.rank, entry.totalCompetitors, ev.distanceKm);
-    entry.weather = ev.weather || 'Açık Hava';
-    entry.notes = `⚡ Şimdi İndi ile saat ${nowTimeStr}'de eve dönüşü kaydedildi.`;
+    entry.weather = ev.weather || '';
+    entry.notes = `⚡ Şimdi İndi ile saat ${nowTimeStr}'de (${nowDateStr}) gerçek varış kaydedildi.`;
 
     if (!Array.isArray(entry.statusHistory)) entry.statusHistory = [];
     entry.statusHistory.push({
@@ -4048,16 +4129,16 @@ const AvigenRaceTracker = {
           </div>
           <div style="display:grid; grid-template-columns:0.85fr 0.95fr 1.4fr; gap:6px;">
             <div>
-              <label style="font-size:9px; font-weight:800;">Salım Saati</label>
-              <input type="time" id="batchReleaseTime" class="ios-input" style="padding:5px 7px; font-size:11px; font-weight:800;" value="${escapeHtml(ev.releaseTime || '06:45')}" onchange="AvigenRaceTracker.recalcAllBatchRows('${ev.id}')" />
+              <label style="font-size:9px; font-weight:800;">Salım Saati (SS:DD:ss)</label>
+              <input type="time" step="1" id="batchReleaseTime" class="ios-input" style="padding:5px 7px; font-size:11px; font-weight:800;" value="${escapeHtml(ev.releaseTime || '')}" onchange="AvigenRaceTracker.recalcAllBatchRows('${ev.id}')" />
             </div>
             <div>
               <label style="font-size:9px; font-weight:800;">Toplam Klasman Kuşu</label>
-              <input type="number" id="batchTotalCompetitors" class="ios-input" style="padding:5px 7px; font-size:11px; font-weight:800;" value="${ev.totalCompetitors || entries.length || 100}" />
+              <input type="number" id="batchTotalCompetitors" class="ios-input" style="padding:5px 7px; font-size:11px; font-weight:800;" placeholder="Opsiyonel" value="${ev.totalCompetitors || ''}" />
             </div>
             <div>
               <label style="font-size:9px; font-weight:800;">Yarış Günü Hava Koşulu</label>
-              <input type="text" id="batchWeather" class="ios-input" style="padding:5px 7px; font-size:11px;" value="${escapeHtml(ev.weather || 'Açık Hava')}" />
+              <input type="text" id="batchWeather" class="ios-input" style="padding:5px 7px; font-size:11px;" placeholder="Örn: Açık 20°C" value="${escapeHtml(ev.weather || '')}" />
             </div>
           </div>
         </div>
@@ -4089,8 +4170,8 @@ const AvigenRaceTracker = {
                 </div>
 
                 <div>
-                  <label style="font-size:7.8px; font-weight:800; color:var(--ios-subtext); display:block;">Varış Saati</label>
-                  <input type="time" class="ios-input batch-arr-time" value="${escapeHtml(en.arrivalTime || '')}" style="padding:4px; font-size:10px; font-weight:800;" oninput="AvigenRaceTracker.onBatchRowTimeInput('${ev.id}', this)" />
+                  <label style="font-size:7.8px; font-weight:800; color:var(--ios-subtext); display:block;">Varış (SS:DD:ss)</label>
+                  <input type="time" step="1" class="ios-input batch-arr-time" value="${escapeHtml(en.arrivalTime || '')}" style="padding:4px; font-size:10px; font-weight:800;" oninput="AvigenRaceTracker.onBatchRowTimeInput('${ev.id}', this)" />
                 </div>
 
                 <div>
@@ -4159,17 +4240,7 @@ const AvigenRaceTracker = {
     const timeInp = row.querySelector('.batch-arr-time');
     const rankInp = row.querySelector('.batch-rank');
     const statusSel = row.querySelector('.batch-bird-status');
-    const relTime = document.getElementById('batchReleaseTime')?.value || ev.releaseTime || '06:45';
-
-    const now = new Date();
-    let timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-    const testCalc = this.calculateFlightMetrics(ev.distanceKm, ev.releaseDate, relTime, ev.releaseDate, timeStr, null);
-    if (!testCalc.durationMinutes || testCalc.durationMinutes <= 10) {
-      const estDurMin = Math.max(25, Math.round(((ev.distanceKm || 60) * 1000) / (1375 - Math.floor(Math.random() * 45))));
-      const relParts = String(relTime).split(':');
-      const relTotalMin = (parseInt(relParts[0], 10) || 6) * 60 + (parseInt(relParts[1], 10) || 45) + estDurMin;
-      timeStr = `${String(Math.floor((relTotalMin % 1440) / 60)).padStart(2, '0')}:${String(relTotalMin % 60).padStart(2, '0')}`;
-    }
+    const timeStr = this.getLocalWallClockTimeWithSeconds(new Date());
 
     if (statusSel) statusSel.value = 'RETURNED';
     if (timeInp) {
@@ -4188,9 +4259,10 @@ const AvigenRaceTracker = {
     const ev = this.events.find(e => e.id === raceId);
     if (!ev) return;
 
-    const relTime = document.getElementById('batchReleaseTime')?.value || ev.releaseTime || '06:45';
-    const totalComp = parseInt(document.getElementById('batchTotalCompetitors')?.value, 10) || ev.totalCompetitors || 1450;
-    const weather = (document.getElementById('batchWeather')?.value || ev.weather || 'Açık Hava').trim();
+    const relTime = document.getElementById('batchReleaseTime')?.value || ev.releaseTime || '';
+    const compParsed = parseInt(document.getElementById('batchTotalCompetitors')?.value, 10);
+    const totalComp = (!isNaN(compParsed) && compParsed > 0) ? compParsed : (ev.totalCompetitors || null);
+    const weather = (document.getElementById('batchWeather')?.value || ev.weather || '').trim();
 
     ev.releaseTime = relTime;
     ev.totalCompetitors = totalComp;

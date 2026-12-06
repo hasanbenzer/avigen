@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800&family=Inter:wght@400;500;600;700;800;900&family=Montserrat:wght@500;700;800&family=Playfair+Display:wght@600;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css?v=5.9.0" />
+  <link rel="stylesheet" href="styles.css?v=5.9.1" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
@@ -168,22 +168,22 @@
                 </button>
               </div>
               <!-- 3. SATIR: KAYMAYAN 5x2 DÜZENLİ KATEGORİ FİLTRE IZGARASI -->
-              <div class="sub-pills" id="loftFilterChips" style="display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); padding:3px; gap:3px;">
-                <button class="sub-pill active" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('ALL', this)">🏠 Kümesim</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('M', this)">♂ Erkek</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('F', this)">♀ Dişi</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('BREEDER', this)">Damızlık</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('RACER', this)">Yarışçı</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('YOUNG', this)">Yavru</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('GRAND_PRIZE', this)" title="Büyük Ödüllü Yarışlara (OLR / Derby) teslim edilen kuşlar">🏆 Derby</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('RESTING', this)">🏥 Revir</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('LOST_SOLD', this)">🔴 Kayıp</button>
-                <button class="sub-pill" style="font-size:9px; padding:5px 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('ARCHIVE', this)" title="Pedigre kağıtlarında adı geçen anne, baba, dede ve soyağacı ataları">📜 Arşiv</button>
+              <div class="sub-pills" id="loftFilterChips" style="display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); padding:3px; gap:2.5px;">
+                <button class="sub-pill active" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('ALL', this)">Kümes</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('M', this)">♂</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('F', this)">♀</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('BREEDER', this)">Damızlık</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('RACER', this)">Yarışçı</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('YOUNG', this)">Yavru</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('GRAND_PRIZE', this)" title="Büyük Ödüllü Yarışlara (OLR / Derby) teslim edilen kuşlar">Derby</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('RESTING', this)">Revir</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('LOST_SOLD', this)">Kayıp</button>
+                <button class="sub-pill" style="font-size:8.4px; padding:5px 1px; letter-spacing:-0.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" onclick="setLoftBirdFilter('ARCHIVE', this)" title="Pedigre kağıtlarında adı geçen anne, baba, dede ve soyağacı ataları">Arşiv</button>
               </div>
             </div>
 
             <!-- Kuş Kartları Kaydırılabilir Liste -->
-            <div id="loftBirdsCardsList" style="display:flex; flex-direction:column; gap:8px; flex:1; overflow-y:auto; padding-bottom:6px;"></div>
+            <div id="loftBirdsCardsList" onscroll="if(typeof closeAllBirdActionPopups==='function') closeAllBirdActionPopups();" style="display:flex; flex-direction:column; gap:8px; flex:1; overflow-y:auto; padding-bottom:18px;"></div>
           </div>
 
           <!-- GÖRÜNÜM B: 15 KUTULU RESMİ AVIGEN MAVİ PEDİGRE SERTİFİKASI -->
@@ -1117,17 +1117,17 @@
     </div>
   </div>
 
-  <script src="app.js?v=5.9.0"></script>
-  <script src="scientific-library.js?v=5.9.0"></script>
-  <script src="genesis-ai.js?v=5.9.0"></script>
-  <script src="performance-profile.js?v=5.9.0"></script>
+  <script src="app.js?v=5.9.1"></script>
+  <script src="scientific-library.js?v=5.9.1"></script>
+  <script src="genesis-ai.js?v=5.9.1"></script>
+  <script src="performance-profile.js?v=5.9.1"></script>
   <script>
     // PERFORMANS: 462 KB OCR referans pedigri tablosu açılışı yavaşlatmaması için uygulama açıldıktan sonra arka planda yüklenir
     window.addEventListener('load', () => {
       setTimeout(() => {
         if (!window.AVIGEN_VERIFIED_64_PEDIGREES) {
           const s = document.createElement('script');
-          s.src = 'real-pedigrees-64.js?v=5.9.0';
+          s.src = 'real-pedigrees-64.js?v=5.9.1';
           s.async = true;
           document.body.appendChild(s);
         }
@@ -1135,7 +1135,7 @@
     });
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js?v=5.9.0').then((reg) => {
+        navigator.serviceWorker.register('./sw.js?v=5.9.1').then((reg) => {
           if (reg && typeof reg.update === 'function') {
             reg.update().catch(() => {});
           }

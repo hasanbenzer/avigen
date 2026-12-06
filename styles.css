@@ -3785,19 +3785,20 @@ body.mobile-native-fullscreen.wide-mode .iphone-frame {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 7px 8px;
+  gap: 4px;
+  padding: 6px 4px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--ios-subtext);
-  font-size: 10px;
+  font-size: 9.3px;
   font-weight: 800;
+  line-height: 1.2;
+  text-align: center;
   cursor: pointer;
   transition: all 0.18s ease;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  word-break: break-word;
 }
 
 .sr-stage-step-btn.active {

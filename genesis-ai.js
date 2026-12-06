@@ -49,7 +49,7 @@ const AvigenGenesisAI = {
     smartRaceReleaseDistrictId: 'polatli',
     smartRaceLoftCityId: 'bursa',
     smartRaceLoftDistrictId: 'karacabey',
-    smartRaceDate: '2026-11-22',
+    smartRaceDate: '',
     smartRaceReleaseTime: '06:45',
     smartRaceManualKm: 0,
     smartRaceWeatherSource: 'live_or_event', // 'live_or_event' | 'manual_scenario'
@@ -68,7 +68,7 @@ const AvigenGenesisAI = {
     simTargetGoal: 'balanced', // 'balanced' | 'sprint_speed' | 'long_endurance'
     nutritionPhase: 'auto_today_smart', // 'auto_today_smart' | 'monthly_full_loft' veya 9 bilimsel dönem/evre
     nutritionGroup: 'ALL', // 'ALL' | 'RACER' | 'BREEDER' | 'YOUNG' | 'CUSTOM'
-    nutritionBirdCount: 64,
+    nutritionBirdCount: 0,
     feedPrices: {
       grainPerKg: 28,      // Tahıl / Mısır / Arpa / Darı (TL/kg)
       legumePerKg: 42,     // Bakliyat / Bezelye / Maş / Fiğ (TL/kg)
@@ -204,6 +204,35 @@ const AvigenGenesisAI = {
     }
   },
 
+  getTodayLocalIso() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  },
+
+  getEffectiveNutritionBirdCount(groupKey = this.state.nutritionGroup, customCount = this.state.nutritionBirdCount) {
+    const allActive = typeof collectUniqueLoftBirds === 'function'
+      ? collectUniqueLoftBirds().filter(b => b.isActiveLoftBird)
+      : [];
+    const g = groupKey || 'ALL';
+    if (g === 'CUSTOM') {
+      const parsed = parseInt(customCount, 10);
+      return (!isNaN(parsed) && parsed > 0) ? parsed : Math.max(1, allActive.length || 1);
+    }
+    if (g === 'RACER') {
+      const c = allActive.filter(b => b.roleCategory === 'RACER').length;
+      return Math.max(1, c || allActive.length || 1);
+    }
+    if (g === 'BREEDER') {
+      const c = allActive.filter(b => b.roleCategory === 'BREEDER').length;
+      return Math.max(1, c || allActive.length || 1);
+    }
+    if (g === 'YOUNG') {
+      const c = allActive.filter(b => b.roleCategory === 'YOUNG').length;
+      return Math.max(1, c || allActive.length || 1);
+    }
+    return Math.max(1, allActive.length || 1);
+  },
+
   ensureEngineCacheFresh() {
     // PERFORMANS: Tüm kümes verisinden imza üretmek pahalıdır; aynı senkron işlem (tek ekran çizimi) içinde
     // yalnızca bir kez hesaplanır. Bir sonraki işlemde veya invalidateEngineCache() çağrısında yeniden kontrol edilir.
@@ -228,6 +257,17 @@ const AvigenGenesisAI = {
         futureSim: {},
         perfProfile: {}
       };
+      // Kümes kuş sayısı değiştiğinde (ör. 64 demo kuş silinip 4 kuş eklendiğinde) Akıllı Yem kuş adedini ve yarış seçim listesini canlı kümese senkronla
+      if ((this.state.nutritionGroup || 'ALL') !== 'CUSTOM') {
+        this.state.nutritionBirdCount = this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount);
+      }
+      if (Array.isArray(this.state.smartRaceSelectedBirdRings) && this.state.smartRaceSelectedBirdRings.length > 0 && typeof collectUniqueLoftBirds === 'function') {
+        const validSet = new Set(collectUniqueLoftBirds().filter(b => b.isActiveLoftBird).map(b => String(b.ring || '').trim().toUpperCase()));
+        this.state.smartRaceSelectedBirdRings = this.state.smartRaceSelectedBirdRings.filter(r => validSet.has(String(r || '').trim().toUpperCase()));
+      }
+      if (typeof pedigrees !== 'undefined' && Array.isArray(pedigrees) && pedigrees.length === 0 && Array.isArray(this.state.geminiChatHistory) && this.state.geminiChatHistory.length > 0) {
+        this.state.geminiChatHistory = [];
+      }
     }
   },
 
@@ -256,6 +296,12 @@ const AvigenGenesisAI = {
       }
       if (!['breeding', 'smart_race', 'nutrition'].includes(this.state.activeMode)) {
         this.state.activeMode = 'breeding';
+      }
+      if (!this.state.smartRaceDate || this.state.smartRaceDate === '2026-11-22') {
+        this.state.smartRaceDate = this.getTodayLocalIso();
+      }
+      if ((this.state.nutritionGroup || 'ALL') !== 'CUSTOM') {
+        this.state.nutritionBirdCount = this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount);
       }
       if (Array.isArray(this.state.geminiChatHistory)) {
         this.state.geminiChatHistory = this.state.geminiChatHistory.filter(item =>
@@ -3282,12 +3328,19 @@ const AvigenGenesisAI = {
     this.renderGenesisReportOnly();
   },
 
+  getFlyableSmartRaceBirds(allActive) {
+    const nestedNormSet = typeof getActiveNestRingNormSet === 'function' ? getActiveNestRingNormSet() : new Set();
+    const normR = (r) => String(r || '').trim().toUpperCase().replace(/[-\s./_]+/g, '');
+    return (allActive || []).filter(b => !nestedNormSet.has(normR(b.ring)) && b.birdStatus !== 'RESTING');
+  },
+
   toggleSmartRaceBirdSelection(ring, isChecked) {
     const clean = String(ring || '').trim();
     if (!clean) return;
     if (!Array.isArray(this.state.smartRaceSelectedBirdRings) || this.state.smartRaceSelectedBirdRings.length === 0) {
       const allActive = (typeof collectUniqueLoftBirds === 'function' ? collectUniqueLoftBirds().filter(b => b.isActiveLoftBird) : []);
-      this.state.smartRaceSelectedBirdRings = allActive.map(b => b.ring);
+      const flyable = this.getFlyableSmartRaceBirds(allActive);
+      this.state.smartRaceSelectedBirdRings = (flyable.length ? flyable : allActive).map(b => b.ring);
     }
     if (isChecked) {
       if (!this.state.smartRaceSelectedBirdRings.includes(clean)) {
@@ -3306,9 +3359,12 @@ const AvigenGenesisAI = {
 
   selectAllSmartRaceBirds(filterMode) {
     const allActive = (typeof collectUniqueLoftBirds === 'function' ? collectUniqueLoftBirds().filter(b => b.isActiveLoftBird) : []);
+    const flyable = this.getFlyableSmartRaceBirds(allActive);
     if (filterMode === 'RACERS_ONLY') {
-      const racers = allActive.filter(b => b.roleCategory === 'RACER');
-      this.state.smartRaceSelectedBirdRings = (racers.length ? racers : allActive).map(b => b.ring);
+      const racers = flyable.filter(b => b.roleCategory === 'RACER');
+      this.state.smartRaceSelectedBirdRings = (racers.length ? racers : flyable).map(b => b.ring);
+    } else if (filterMode === 'FLYABLE_ONLY') {
+      this.state.smartRaceSelectedBirdRings = flyable.map(b => b.ring);
     } else {
       this.state.smartRaceSelectedBirdRings = allActive.map(b => b.ring);
     }
@@ -4098,9 +4154,10 @@ const AvigenGenesisAI = {
 
     const loftNode = this.resolveProvinceAndDistrictNode(this.state.smartRaceLoftCityId || liveWeatherCityId, this.state.smartRaceLoftDistrictId, this.state.smartRaceCustomLoftCoord, 'bursa');
 
+    const todayFallback = this.getTodayLocalIso();
     const releaseDate = selectedEvent && this.state.smartRaceEventId !== 'custom'
-      ? (selectedEvent.releaseDate || this.state.smartRaceDate || '2026-11-22')
-      : (this.state.smartRaceDate || '2026-11-22');
+      ? (selectedEvent.releaseDate || this.state.smartRaceDate || todayFallback)
+      : ((this.state.smartRaceDate && this.state.smartRaceDate !== '2026-11-22') ? this.state.smartRaceDate : todayFallback);
 
     const releaseTime = selectedEvent && this.state.smartRaceEventId !== 'custom'
       ? (selectedEvent.releaseTime || this.state.smartRaceReleaseTime || '06:45')
@@ -4434,20 +4491,27 @@ const AvigenGenesisAI = {
       });
     }
 
-    // Ardından kümesteki diğer aktif kuşlar
+    // Ardından kümesteki diğer aktif kuşlar (Yuvada yatan ve dinlenmede olan kuşlar varsayılan yarış kadrosuna otomatik dahil edilmez!)
+    const nestedNormSetForRace = typeof getActiveNestRingNormSet === 'function' ? getActiveNestRingNormSet() : new Set();
+    const normRForRace = (r) => String(r || '').trim().toUpperCase().replace(/[-\s./_]+/g, '');
+    const flyableDefaultSet = new Set(
+      this.getFlyableSmartRaceBirds(allLoftBirds).map(b => String(b.ring || '').trim().toUpperCase())
+    );
     allLoftBirds.forEach(b => {
       const cleanR = String(b.ring || '').trim().toUpperCase();
       if (!cleanR || seenBirdRings.has(cleanR)) return;
       seenBirdRings.add(cleanR);
+      const inActiveNest = nestedNormSetForRace.has(normRForRace(b.ring));
       const isParticipating = selectedEvent
         ? selectedEventRings.has(cleanR)
-        : (customSelectedRings ? customSelectedRings.has(cleanR) : true);
+        : (customSelectedRings ? customSelectedRings.has(cleanR) : (flyableDefaultSet.size > 0 ? flyableDefaultSet.has(cleanR) : !inActiveNest));
       candidateBirds.push({
         ring: b.ring,
         name: b.name || 'İsimsiz',
         flag: b.flag || '🇹🇷',
         sex: b.sex || 'M',
         roleCategory: b.roleCategory || 'RACER',
+        inActiveNest,
         notes: b.notes || '',
         pedId: b.pedId || '',
         isInSelectedRace: isParticipating,
@@ -5579,18 +5643,13 @@ const AvigenGenesisAI = {
     const nutCount = document.getElementById('genesisNutBirdCount');
     if (nutPhase) this.state.nutritionPhase = nutPhase.value;
     if (nutGroup) {
-      const prevGroup = this.state.nutritionGroup;
       this.state.nutritionGroup = nutGroup.value;
-      if (prevGroup !== nutGroup.value && nutGroup.value !== 'CUSTOM' && typeof collectUniqueLoftBirds === 'function') {
-        const activeBirds = collectUniqueLoftBirds().filter(b => b.isActiveLoftBird);
-        if (nutGroup.value === 'ALL') this.state.nutritionBirdCount = Math.max(1, activeBirds.length);
-        else if (nutGroup.value === 'RACER') this.state.nutritionBirdCount = Math.max(1, activeBirds.filter(b => b.roleCategory === 'RACER').length || activeBirds.length);
-        else if (nutGroup.value === 'BREEDER') this.state.nutritionBirdCount = Math.max(1, activeBirds.filter(b => b.roleCategory === 'BREEDER').length || activeBirds.length);
-        else if (nutGroup.value === 'YOUNG') this.state.nutritionBirdCount = Math.max(1, activeBirds.filter(b => b.roleCategory === 'YOUNG').length || 10);
+      if (nutGroup.value !== 'CUSTOM') {
+        this.state.nutritionBirdCount = this.getEffectiveNutritionBirdCount(nutGroup.value, this.state.nutritionBirdCount);
         if (nutCount) nutCount.value = this.state.nutritionBirdCount;
       }
     }
-    if (nutCount && (!nutGroup || nutGroup.value === 'CUSTOM' || this.state.nutritionGroup === nutGroup?.value)) {
+    if (nutCount && (!nutGroup || nutGroup.value === 'CUSTOM')) {
       const parsedCnt = parseInt(nutCount.value, 10);
       if (!isNaN(parsedCnt) && parsedCnt > 0) {
         this.state.nutritionBirdCount = parsedCnt;
@@ -5747,13 +5806,23 @@ const AvigenGenesisAI = {
       return;
     }
 
-    const { males: rawMales, females: rawFemales, all } = getAllBreedingCandidates();
+    const { males: allCandMales, females: allCandFemales, all } = getAllBreedingCandidates();
+    const rawMales = allCandMales.filter(m => m.roleCategory !== 'YOUNG');
+    const rawFemales = allCandFemales.filter(f => f.roleCategory !== 'YOUNG');
     const nestedNormSetForUi = typeof getActiveNestRingNormSet === 'function' ? getActiveNestRingNormSet() : new Set();
     const normRForUi = (r) => String(r || '').trim().toUpperCase().replace(/[-\s./_]+/g, '');
     const freeMalesList = rawMales.filter(m => !nestedNormSetForUi.has(normRForUi(m.ring)));
+    const nestedMalesList = rawMales.filter(m => nestedNormSetForUi.has(normRForUi(m.ring)));
     const freeFemalesList = rawFemales.filter(f => !nestedNormSetForUi.has(normRForUi(f.ring)));
-    const males = freeMalesList.length ? freeMalesList : rawMales;
-    const females = freeFemalesList.length ? freeFemalesList : rawFemales;
+    const nestedFemalesList = rawFemales.filter(f => nestedNormSetForUi.has(normRForUi(f.ring)));
+    const males = [...freeMalesList, ...nestedMalesList];
+    const females = [...freeFemalesList, ...nestedFemalesList];
+    const sirePoolStatusText = freeMalesList.length > 0
+      ? `${freeMalesList.length} Boşta${nestedMalesList.length > 0 ? ` • ${nestedMalesList.length} Yuvada` : ''}`
+      : (rawMales.length > 0 ? `0 Boşta • ${rawMales.length} Yuvada` : '0 Kuş');
+    const damPoolStatusText = freeFemalesList.length > 0
+      ? `${freeFemalesList.length} Boşta${nestedFemalesList.length > 0 ? ` • ${nestedFemalesList.length} Yuvada` : ''}`
+      : (rawFemales.length > 0 ? `0 Boşta • ${rawFemales.length} Yuvada` : '0 Kuş');
     const allLoftBirds = collectUniqueLoftBirds().filter(b => b.isActiveLoftBird);
     if (!['breeding', 'smart_race', 'nutrition'].includes(this.state.activeMode)) {
       this.state.activeMode = 'breeding';
@@ -5967,19 +6036,19 @@ const AvigenGenesisAI = {
         <div class="genesis-tool-controls" style="display:flex; flex-direction:column; gap:6px;">
           <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:6px; align-items:end;">
             <div style="min-width:0;">
-              <label style="font-size:9.5px; font-weight:800; color:#0284c7;">1. ♂ Erkek Kuş Seçimi (${males.length} Boşta)</label>
+              <label style="font-size:9.5px; font-weight:800; color:#0284c7;">1. ♂ Erkek Kuş Seçimi (${sirePoolStatusText})</label>
               <select id="genesisSireSelect" class="ios-select" style="width:100%; font-size:11px; font-weight:800; padding:6px;" onchange="AvigenGenesisAI.onGenesisSelectionChange()">
                 ${males.length
-                  ? males.map(c => `<option value="${c.id}" ${c.id === this.state.selectedSireRef ? 'selected' : ''}>♂ ${escapeHtml(c.ring)} (${escapeHtml(c.name)})</option>`).join('')
-                  : `<option value="">⚠️ Kümesinizde boşta ♂ Erkek kuş yok</option>`}
+                  ? males.map(c => `<option value="${c.id}" ${c.id === this.state.selectedSireRef ? 'selected' : ''}>♂ ${escapeHtml(c.ring)} (${escapeHtml(c.name)})${nestedNormSetForUi.has(normRForUi(c.ring)) ? ' [🪺 Yuvada]' : ''}</option>`).join('')
+                  : `<option value="">⚠️ Kümesinizde damızlık ♂ Erkek kuş yok</option>`}
               </select>
             </div>
             <div style="min-width:0;">
-              <label style="font-size:9.5px; font-weight:800; color:#db2777;">2. ♀ Dişi Kuş Seçimi (${females.length} Boşta)</label>
+              <label style="font-size:9.5px; font-weight:800; color:#db2777;">2. ♀ Dişi Kuş Seçimi (${damPoolStatusText})</label>
               <select id="genesisDamSelect" class="ios-select" style="width:100%; font-size:11px; font-weight:800; padding:6px;" onchange="AvigenGenesisAI.onGenesisSelectionChange()">
                 ${females.length
-                  ? females.map(c => `<option value="${c.id}" ${c.id === this.state.selectedDamRef ? 'selected' : ''}>♀ ${escapeHtml(c.ring)} (${escapeHtml(c.name)})</option>`).join('')
-                  : `<option value="">⚠️ Kümesinizde boşta ♀ Dişi kuş yok</option>`}
+                  ? females.map(c => `<option value="${c.id}" ${c.id === this.state.selectedDamRef ? 'selected' : ''}>♀ ${escapeHtml(c.ring)} (${escapeHtml(c.name)})${nestedNormSetForUi.has(normRForUi(c.ring)) ? ' [🪺 Yuvada]' : ''}</option>`).join('')
+                  : `<option value="">⚠️ Kümesinizde damızlık ♀ Dişi kuş yok</option>`}
               </select>
             </div>
             <button class="ai-send-btn" style="padding:7px 11px; font-size:11px; flex-shrink:0;" onclick="AvigenGenesisAI.triggerAnimatedAnalysis()">
@@ -6120,15 +6189,15 @@ const AvigenGenesisAI = {
         </div>
       `;
     } else if (this.state.activeMode === 'nutrition') {
-      const totalActiveCount = allLoftBirds.length || 64;
+      const totalActiveCount = allLoftBirds.length;
       const racersCount = allLoftBirds.filter(b => b.roleCategory === 'RACER').length;
       const breedersCount = allLoftBirds.filter(b => b.roleCategory === 'BREEDER').length;
       const youngCount = allLoftBirds.filter(b => b.roleCategory === 'YOUNG').length;
-      if (!this.state.nutritionBirdCount || this.state.nutritionBirdCount < 1) {
-        this.state.nutritionBirdCount = totalActiveCount;
-      }
       const curPhase = this.state.nutritionPhase || 'auto_today_smart';
       const curGroup = this.state.nutritionGroup || 'ALL';
+      if (curGroup !== 'CUSTOM' || !this.state.nutritionBirdCount || this.state.nutritionBirdCount < 1) {
+        this.state.nutritionBirdCount = this.getEffectiveNutritionBirdCount(curGroup, this.state.nutritionBirdCount);
+      }
 
       controlsHtml = `
         <div class="genesis-tool-controls" style="max-width:100%; overflow:hidden;">
@@ -6379,7 +6448,11 @@ const AvigenGenesisAI = {
                 <strong style="color:#059669;">✅ Eşleşmenin Güçlü Yönleri:</strong>
                 ${rep.strongLines.length
                   ? rep.strongLines.map(s => `<div style="margin-top:2px;">• ${escapeHtml(s)}</div>`).join('')
-                  : '<div style="margin-top:2px;">• Akrabalık riski bulunmuyor; temel kan uyumu mevcut.</div>'}
+                  : (rep.coi >= 12.5
+                      ? `<div style="margin-top:2px; color:#b45309;">• Yüksek akrabalık (%${rep.coi.toFixed(2)} COI) nedeniyle melezleme avantajı bulunmuyor; ortak ata kanını yoğunlaştırır.</div>`
+                      : (rep.coi > 0
+                          ? `<div style="margin-top:2px;">• Kontrollü soy akrabalığı (%${rep.coi.toFixed(2)} COI) ve temel kan uyumu mevcut.</div>`
+                          : '<div style="margin-top:2px;">• Akrabalık riski bulunmuyor (%0.00 COI); yabancı kan (outcross) uyumu mevcut.</div>'))}
               </div>
               <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-left:3px solid ${rep.coi >= 12.5 ? '#dc2626' : '#d97706'}; border-radius:7px; padding:6px 7px;">
                 <strong style="color:${rep.coi >= 12.5 ? '#dc2626' : '#d97706'};">⚠️ Riskli Yönleri:</strong>
@@ -6852,9 +6925,10 @@ const AvigenGenesisAI = {
                       ${displayBirds.length} Kuş Seçili
                     </span>
                   </div>
-                  <div style="display:flex; gap:5px;">
-                    <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 8px; font-size:8.8px;" onclick="AvigenGenesisAI.selectAllSmartRaceBirds('ALL')">Tüm Kümes (${sr.birdEvaluations.length})</button>
+                  <div style="display:flex; gap:5px; flex-wrap:wrap;">
+                    <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 8px; font-size:8.8px;" onclick="AvigenGenesisAI.selectAllSmartRaceBirds('FLYABLE_ONLY')">Boştakiler</button>
                     <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 8px; font-size:8.8px;" onclick="AvigenGenesisAI.selectAllSmartRaceBirds('RACERS_ONLY')">Yarış Kadrosu</button>
+                    <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 8px; font-size:8.8px;" onclick="AvigenGenesisAI.selectAllSmartRaceBirds('ALL')">Tümü (${sr.birdEvaluations.length})</button>
                   </div>
                 </div>
 
@@ -6874,7 +6948,7 @@ const AvigenGenesisAI = {
                         <div style="display:flex; align-items:center; gap:6px; min-width:0;">
                           <input type="checkbox" ${b.isInSelectedRace ? 'checked' : ''} onchange="AvigenGenesisAI.toggleSmartRaceBirdSelection('${escapeHtml(b.ring)}', this.checked)" style="accent-color:#0052cc; width:14px; height:14px; flex-shrink:0;" />
                           <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                            <strong>${b.flag} ${escapeHtml(b.ring)}</strong> (${escapeHtml(b.name)})
+                            <strong>${b.flag} ${escapeHtml(b.ring)}</strong> (${escapeHtml(b.name)})${b.inActiveNest ? ' <span class="gene-badge gene-gold" style="font-size:7.5px; padding:1px 4px;">🪺 Yuvada</span>' : ''}
                           </span>
                         </div>
                         <span style="font-size:8.4px; font-weight:800; flex-shrink:0; color:${b.hasSufficientIndividualData ? '#059669' : '#d97706'};">
@@ -8400,10 +8474,12 @@ const AvigenGenesisAI = {
       const activeBirds = allBirds.filter(b => b.isActiveLoftBird);
       const males = activeBirds.filter(b => b.sex === 'M');
       const females = activeBirds.filter(b => b.sex === 'F');
+      const unknownSexBirds = activeBirds.filter(b => b.sex !== 'M' && b.sex !== 'F');
       const topPairs = this.getTopLoftBreedingPairs(3) || [];
       const rep = this.analyzeBreedingIntelligence(this.state.selectedSireRef, this.state.selectedDamRef, true);
       const sr = this.analyzeSmartRaceManagement();
-      const nut = this.calculateSmartNutritionPlan(this.state.nutritionPhase, this.state.nutritionGroup, this.state.nutritionBirdCount);
+      const effNutBirds = this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount);
+      const nut = this.calculateSmartNutritionPlan(this.state.nutritionPhase, this.state.nutritionGroup, effNutBirds);
       const activeNestsCount = typeof activePairsList !== 'undefined' && Array.isArray(activePairsList) ? activePairsList.length : 0;
 
       const topPairsSummary = topPairs.map((tp, idx) =>
@@ -8414,21 +8490,28 @@ const AvigenGenesisAI = {
       const relName = sr.route?.relNode?.name || 'Salım Noktası';
       const loftName = sr.route?.loftNode?.name || 'Kümes';
 
-      const topRacersSummary = (sr.birdEvaluations || []).slice(0, 5).map((b, idx) =>
-        `${idx + 1}) ${b.ring} (${b.name}) -> Uygunluk: ${b.suitabilityScore}/100 (${b.suitabilityClassLabel || ''}), Tahmini Hız: ~${b.prediction?.expectedBirdSpeedMpm || 1200} m/dk, En Olası Dönüş: ${b.prediction?.likelyWindowLabel || '-'}`
-      ).join('\n');
+      const candidateRaceList = (sr.birdEvaluations || []).filter(b => b.isInSelectedRace);
+      const raceListForSummary = candidateRaceList.length ? candidateRaceList : (sr.birdEvaluations || []);
+      const topRacersSummary = raceListForSummary.slice(0, 5).map((b, idx) => {
+        const suitStr = (b.suitabilityScore !== null && b.suitabilityScore !== undefined)
+          ? `${b.suitabilityScore}/100 (${b.suitabilityVerdict || ''})`
+          : 'Henüz Yarışmadı (Genel Tahmin)';
+        return `${idx + 1}) ${b.ring} (${b.name}) -> Uygunluk: ${suitStr}, Tahmini Hız: ~${b.prediction?.expectedBirdSpeedMpm || 1200} m/dk, En Olası Dönüş: ${b.prediction?.likelyWindowLabel || '-'}`;
+      }).join('\n');
 
       const commonAncStr = Array.isArray(rep.commonAncestors) && rep.commonAncestors.length
         ? rep.commonAncestors.map(a => typeof a === 'string' ? a : `${a.ring || ''} (${a.name || ''})`).join(', ')
         : 'Yok (Outcross)';
 
+      const sexBreakdownStr = `${males.length} Erkek, ${females.length} Dişi${unknownSexBirds.length > 0 ? `, ${unknownSexBirds.length} Cinsiyeti Belirsiz Yavru` : ''}`;
+
       return [
-        `KÜMES ÖZETİ: Toplam ${activeBirds.length} aktif güvercin (${males.length} Erkek, ${females.length} Dişi, ${activeNestsCount} Aktif Yuva).`,
+        `KÜMES ÖZETİ: Toplam ${activeBirds.length} aktif güvercin (${sexBreakdownStr}, ${activeNestsCount} Aktif Yuva).`,
         `SEÇİLİ EŞLEŞTİRME ÇİFTİ: ♂ ${rep.sireInfo?.ring || ''} (${rep.sireInfo?.name || ''}) x ♀ ${rep.damInfo?.ring || ''} (${rep.damInfo?.name || ''}) | Uyum Puanı: ${rep.totalScore}/100 (${rep.decisionLabel}) | 5 Kuşak Wright COI: %${Number(rep.coi || 0).toFixed(2)} (${rep.relationSummary || ''}) | Ortak Atalar: ${commonAncStr} | Veri Güvenilirliği: %${rep.dataReliabilityPct}.`,
-        `KÜMESTEKİ EN UYUMLU 3 ÇİFT:\n${topPairsSummary || 'Yeterli aday yok.'}`,
+        `KÜMESTEKİ EN UYUMLU 3 ÇİFT:\n${topPairsSummary || 'Yeterli boşta aday yok.'}`,
         `AKTİF YARIŞ SİMÜLASYONU ROTASI: ${relName} -> ${loftName} (${sr.distKm} km, ${sr.raceCategoryLabel || ''}) | Hava & Rüzgar: ${z0.tempC}°C, Rüzgar ${z0.windSpeedKmh} km/sa (${z0.windEffectLabel}), Rota Riski: ${sr.overallRiskLevel || 'ORTA RİSK'} (${sr.riskPoints || 0}/100) | Tahmini Filo Dönüş Aralığı: ${sr.fleetReturnEstimate?.likelyWindowClock || '-'}.`,
-        `BU YARIŞ İÇİN EN UYGUN 5 KUŞ:\n${topRacersSummary || 'Kayıtlı yarışçı yok.'}`,
-        `BUGÜNÜN AKILLI YEM & SULUK PLANI: ${nut.todaySmart?.todayFeedRecommendation || ''} | Suluk: ${nut.todaySmart?.todayLiquidRecommendation || ''} | 1 Aylık Toplam Tüketim: ${nut.monthly?.totalFeedKgLabel || '0'} kg (${nut.cost?.totalMonthlyTlLabel || '0'} TL/ay).`
+        `BU YARIŞ İÇİN SEÇİLİ / UYGUN KUŞLAR:\n${topRacersSummary || 'Kayıtlı yarışçı yok.'}`,
+        `BUGÜNÜN AKILLI YEM & SULUK PLANI (${nut.birdCount} Kuş İçin): ${nut.todaySmart?.todayFeedRecommendation || ''} | Suluk: ${nut.todaySmart?.todayLiquidRecommendation || ''} | 1 Aylık Toplam Tüketim (${nut.birdCount} Kuş): ${nut.monthly?.totalFeedKgLabel || '0'} kg (${nut.cost?.totalMonthlyTlLabel || '0'} TL/ay).`
       ].join('\n\n');
     } catch (e) {
       return 'Kümes verileri yüklendi.';
@@ -8508,7 +8591,10 @@ const AvigenGenesisAI = {
       let _nut = null;
       const getNut = () => {
         if (!_nut) {
-          try { _nut = this.calculateSmartNutritionPlan(this.state.nutritionPhase, this.state.nutritionGroup, this.state.nutritionBirdCount); } catch (e) { _nut = {}; }
+          try {
+            const effBirds = this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount);
+            _nut = this.calculateSmartNutritionPlan(this.state.nutritionPhase, this.state.nutritionGroup, effBirds);
+          } catch (e) { _nut = {}; }
         }
         return _nut || {};
       };
@@ -8670,12 +8756,13 @@ const AvigenGenesisAI = {
         const relName = sr.route?.relNode?.name || 'Salım Noktası';
         const loftName = sr.route?.loftNode?.name || 'Kümes';
         const z0 = (sr.zoneWeather && sr.zoneWeather[0]) ? sr.zoneWeather[0] : { tempC: 20, windSpeedKmh: 15, windEffectLabel: 'Karşı/Yan Rüzgâr' };
-        const top3Birds = (sr.birdEvaluations || []).slice(0, 3);
-        const riskFinding0 = (sr.riskFindings && sr.riskFindings[0]) ? sr.riskFindings[0].action : 'Hız ve dayanıklılık skoru yüksek kuşları sepetleyin.';
+        const selectedPool = (sr.birdEvaluations || []).filter(b => b.isInSelectedRace);
+        const top3Birds = (selectedPool.length ? selectedPool : (sr.birdEvaluations || [])).slice(0, 3);
+        const riskFinding0 = (sr.riskFindings && sr.riskFindings[0]) ? (sr.riskFindings[0].action || sr.riskFindings[0].reason || 'Hız ve dayanıklılık skoru yüksek kuşları sepetleyin.') : 'Hız ve dayanıklılık skoru yüksek kuşları sepetleyin.';
         return [
           `**🗺️ Yarış & Sepetleme Stratejisi (${relName} → ${loftName} • ${sr.distKm || 300} km)**`,
           `- **Rota & Meteorolojik Risk:** **${sr.distKm || 300} km (${sr.raceCategoryLabel || 'Etap'})** güzergâhında hava **${z0.tempC}°C**, rüzgâr **${z0.windSpeedKmh} km/sa (${z0.windEffectLabel})** ve rota riski **${sr.overallRiskLevel || 'ORTA RİSK'} (${sr.riskPoints || 0}/100)** seviyesindedir.`,
-          `- **Sepetlenmesi Önerilen İlk 3 Kuşunuz:** ${top3Birds.length ? top3Birds.map(b => `**${b.ring} (${b.name})** [${b.suitabilityScore}/100 • ~${b.prediction?.expectedBirdSpeedMpm || 1200} m/dk]`).join(', ') : 'Kümesinizde uygun aday bulunamadı.'}`,
+          `- **Sepetlenmesi Önerilen İlk 3 Kuşunuz:** ${top3Birds.length ? top3Birds.map(b => `**${b.ring} (${b.name})** [${b.suitabilityScore !== null && b.suitabilityScore !== undefined ? `${b.suitabilityScore}/100` : 'Genel Tahmin'} • ~${b.prediction?.expectedBirdSpeedMpm || 1200} m/dk]`).join(', ') : 'Kümesinizde uygun aday bulunamadı.'}`,
           `- **Tahmini Dönüş Penceresi:** Salım saati **${sr.releaseTime || '06:45'}** baz alındığında en erken dönüş **${sr.fleetReturnEstimate?.earliestClock || '-'}**, en olası varış aralığı **${sr.fleetReturnEstimate?.likelyWindowClock || '-'}** olarak hesaplanmıştır.`,
           `- **Taktik Öneri:** ${riskFinding0}`
         ].join('\n');
@@ -8736,13 +8823,15 @@ const AvigenGenesisAI = {
       if (qLower.includes('kümes') && (qLower.includes('kaç') || qLower.includes('durum') || qLower.includes('özet') || qLower.includes('sayı') || qLower.includes('nasıl'))) {
         const mCnt = activeBirds.filter(b => b.sex === 'M').length;
         const fCnt = activeBirds.filter(b => b.sex === 'F').length;
+        const uCnt = activeBirds.filter(b => b.sex !== 'M' && b.sex !== 'F').length;
         const bCnt = activeBirds.filter(b => b.roleCategory === 'BREEDER').length;
         const rCnt = activeBirds.filter(b => b.roleCategory === 'RACER').length;
         const yCnt = activeBirds.filter(b => b.roleCategory === 'YOUNG').length;
         const nCnt = (typeof activePairsList !== 'undefined' && Array.isArray(activePairsList)) ? activePairsList.length : 0;
+        const sexDetail = `${mCnt} Erkek, ${fCnt} Dişi${uCnt > 0 ? `, ${uCnt} Cinsiyeti Belirsiz Yavru` : ''}`;
         return [
           `**🏠 Kümesinizin Güncel Kadro ve Yuva Durumu**`,
-          `- **Toplam Aktif Kuş:** Kümesinizde **${activeBirds.length} aktif güvercin** (**${mCnt} Erkek**, **${fCnt} Dişi**) kayıtlıdır.`,
+          `- **Toplam Aktif Kuş:** Kümesinizde **${activeBirds.length} aktif güvercin** (**${sexDetail}**) kayıtlıdır.`,
           `- **Kadro Dağılımı:** **${bCnt} Damızlık**, **${rCnt} Yarışçı** ve **${yCnt} Yavru** bulunmakta olup şu anda **${nCnt} aktif yuva** takiptedir.`
         ].join('\n');
       }
@@ -9218,13 +9307,16 @@ const AvigenGenesisAI = {
     const allActiveBirds = typeof collectUniqueLoftBirds === 'function'
       ? collectUniqueLoftBirds().filter(b => b.isActiveLoftBird)
       : [];
-    const totalLoftBirds = allActiveBirds.length || 64;
+    const totalLoftBirds = allActiveBirds.length || 1;
     const breedersCount = allActiveBirds.filter(b => b.roleCategory === 'BREEDER').length;
     const racersCount = allActiveBirds.filter(b => b.roleCategory === 'RACER').length;
     const youngCount = allActiveBirds.filter(b => b.roleCategory === 'YOUNG').length;
     const activeNestsCount = typeof activePairsList !== 'undefined' && Array.isArray(activePairsList) ? activePairsList.length : 0;
 
-    const birdCount = Math.max(1, parseInt(rawBirdCount, 10) || totalLoftBirds || 20);
+    const parsedRaw = parseInt(rawBirdCount, 10);
+    const birdCount = (!isNaN(parsedRaw) && parsedRaw > 0)
+      ? parsedRaw
+      : this.getEffectiveNutritionBirdCount(groupKey, rawBirdCount);
     const wState = typeof AvigenLiveWeather !== 'undefined' && AvigenLiveWeather.state
       ? AvigenLiveWeather.state
       : { cityName: 'İstanbul', temp: 22, hum: 55, windSpeedKmh: 12, windCategory: 'calm' };
