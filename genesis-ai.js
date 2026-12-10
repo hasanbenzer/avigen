@@ -5363,9 +5363,6 @@ const AvigenGenesisAI = {
 
     const isFreeTier = typeof AvigenUxManager !== 'undefined' && AvigenUxManager.getCurrentTier().id === 'FREE';
     const ctaText = isFreeTier ? "✨ GENESIS AI'ı Aktif Et →" : "🧬 GENESIS AI'ı Aç →";
-    const latestChat = Array.isArray(this.state.geminiChatHistory) && this.state.geminiChatHistory.length > 0
-      ? this.state.geminiChatHistory[0]
-      : null;
 
     box.innerHTML = `
       <div class="ios-card" style="padding:0; overflow:hidden; border:1.5px solid rgba(124,58,237,0.45);">
@@ -5375,7 +5372,7 @@ const AvigenGenesisAI = {
             <div class="cyber-hero-brand-top">
               <span class="cyber-ai-chip-box">AI</span>
               <span class="cyber-avigen-lbl">GENESIS AI</span>
-              <span class="gene-badge gene-purple" style="font-size:7.6px; padding:1px 5px;">CANLI DANIŞMAN</span>
+              <span class="gene-badge gene-purple" style="font-size:7.6px; padding:1px 5px;">BİLİMSEL MOTOR</span>
             </div>
             <div style="font-size:12px; font-weight:900; color:var(--ios-text); line-height:1.2; margin-top:3px;">
               Hangi Çiftinizden Şampiyon Doğacak?
@@ -5388,50 +5385,6 @@ const AvigenGenesisAI = {
           </div>
           <div class="cyber-hero-right" style="right:0; top:0; bottom:0; width:42%;">
             ${this.renderCyberPigeonHeroSvg()}
-          </div>
-        </div>
-
-        <!-- ALT TEK SATIR "🧬 GENESIS AI'YA SOR" ÇUBUĞU (SESLİ SORU & SESLİ YANIT DESTEKLİ KOMPAKT YAPI) -->
-        <div style="padding:6px 9px; background:var(--ios-card-alt); border-top:1px solid var(--ios-border);" onclick="event.stopPropagation()">
-          <div style="display:flex; gap:4px; align-items:center;">
-            <input type="text" id="homeGenesisAskInput" class="ios-input" style="flex:1; min-width:0; padding:5px 8px; font-size:10.3px; font-weight:700;" placeholder="🧬 GENESIS AI'ya Yaz veya 🎙️ Konuşarak Sor..." onkeydown="if(event.key==='Enter'){event.preventDefault();AvigenGenesisAI.askGenesisFromHomeScreen();}" />
-            <button type="button" id="btnMic_homeGenesisAskInput" class="ios-btn ios-btn-outline" style="padding:5px 8px; font-size:10.5px; font-weight:900; flex-shrink:0; border-color:${this._isListeningVoice && this._activeVoiceInputId === 'homeGenesisAskInput' ? '#dc2626' : '#7c3aed'}; background:${this._isListeningVoice && this._activeVoiceInputId === 'homeGenesisAskInput' ? '#fee2e2' : '#f5f3ff'}; color:${this._isListeningVoice && this._activeVoiceInputId === 'homeGenesisAskInput' ? '#dc2626' : '#5b21b6'};" onclick="AvigenGenesisAI.toggleVoiceQuestion('homeGenesisAskInput', event)" title="Mikrofonla Konuşarak Soru Sor (Türkçe Ses Tanıma)">
-              ${this._isListeningVoice && this._activeVoiceInputId === 'homeGenesisAskInput' ? '🔴 Dinliyor' : '🎙️'}
-            </button>
-            <button type="button" class="ios-btn ios-btn-outline" data-genesis-autospeak-btn="1" style="padding:5px 7px; font-size:9.8px; font-weight:900; flex-shrink:0; border-color:${this.isVoiceAutoSpeakEnabled() ? '#059669' : '#cbd5e1'}; background:${this.isVoiceAutoSpeakEnabled() ? '#ecfdf5' : 'var(--ios-card)'}; color:${this.isVoiceAutoSpeakEnabled() ? '#047857' : '#64748b'};" onclick="AvigenGenesisAI.toggleVoiceAutoSpeak(event)" title="GENESIS AI Sesli Cevap (Açık / Kapalı)">
-              ${this.isVoiceAutoSpeakEnabled() ? '🔊' : '🔇'}
-            </button>
-            <button type="button" class="ai-send-btn" style="padding:5px 9px; font-size:10px; flex-shrink:0;" onclick="AvigenGenesisAI.askGenesisFromHomeScreen()">
-              Sor →
-            </button>
-          </div>
-
-          <!-- Yanıt Kutusu (Sadece Soru Sorulduğunda Açılır, Sesli Dinlenebilir & Kapatılabilir) -->
-          <div id="homeGenesisQuickAnswerBox" style="display:${latestChat ? 'block' : 'none'}; margin-top:5px;">
-            ${latestChat ? `
-              <div style="background:var(--ios-card); border:1px solid #c4b5fd; border-left:3.5px solid #7c3aed; border-radius:7px; padding:6px 8px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:3px;">
-                  <span style="font-size:9px; font-weight:900; color:#4c1d95;">🧬 GENESIS AI Yanıtı (${escapeHtml(latestChat.time)})</span>
-                  <div style="display:flex; gap:4px; align-items:center;">
-                    <button type="button" class="ios-btn ios-btn-outline" data-genesis-speak-btn="1" style="padding:1.5px 6px; font-size:7.8px; font-weight:900; color:${this._isSpeakingNow ? '#dc2626' : '#047857'}; border-color:${this._isSpeakingNow ? '#fca5a5' : '#6ee7b7'}; background:${this._isSpeakingNow ? '#fef2f2' : '#ecfdf5'};" onclick="AvigenGenesisAI.toggleSpeakLatestAnswer(event)">
-                      ${this._isSpeakingNow ? '⏹️ Sustur' : '🔊 Sesli Dinle'}
-                    </button>
-                    <button type="button" class="ios-btn ios-btn-outline" style="padding:1.5px 6px; font-size:7.8px;" onclick="AvigenGenesisAI.openModuleDirectlyFromHome('breeding', event)">
-                      Detay →
-                    </button>
-                    <button type="button" class="ios-btn ios-btn-outline" style="padding:1.5px 6px; font-size:7.8px;" onclick="AvigenGenesisAI.clearGeminiChatHistory()">
-                      ✕ Kapat
-                    </button>
-                  </div>
-                </div>
-                <div style="font-size:8.8px; font-weight:800; color:#0369a1; margin-bottom:3px;">
-                  Soru: ${escapeHtml(latestChat.question)}
-                </div>
-                <div style="font-size:9.3px; color:var(--ios-text); line-height:1.38; max-height:130px; overflow-y:auto;">
-                  ${latestChat.answerHtml}
-                </div>
-              </div>
-            ` : ''}
           </div>
         </div>
       </div>
@@ -5782,14 +5735,14 @@ const AvigenGenesisAI = {
           <div style="display:flex; align-items:center; gap:11px; margin-bottom:8px;">
             <img src="avigen-logo.svg" style="width:46px; height:46px; background:#fff; padding:4px; border-radius:13px; flex-shrink:0;" />
             <div>
-              <div style="font-size:15.5px; font-weight:900; color:#ffffff; letter-spacing:0.4px;">AVIGEN GENESIS AI v5.3</div>
-              <div style="font-size:10px; font-weight:800; color:#a7f3d0; margin-top:1px;">AKILLI EŞLEŞTİRME • GENESIS AI'YA SOR • HARİTALI YARIŞ • AKILLI YEM</div>
+              <div style="font-size:15.5px; font-weight:900; color:#ffffff; letter-spacing:0.4px;">AVIGEN GENESIS AI</div>
+              <div style="font-size:10px; font-weight:800; color:#a7f3d0; margin-top:1px;">AKILLI EŞLEŞTİRME • HARİTALI YARIŞ • ÖZEL YEM &amp; KALORİ ANALİZİ</div>
             </div>
           </div>
           <div style="font-size:10.8px; color:#e2e8f0; line-height:1.48; margin-bottom:10px; background:rgba(255,255,255,0.08); padding:9px 11px; border-radius:10px;">
-            • <strong>1. 💞 Akıllı Eşleştirme &amp; Soy Danışmanı:</strong> Kümesteki en uygun 5 çifti otomatik bulma, 5 nesil akrabalık (Sewall Wright COI), 11 özellikte yavru öngörüsü ve <strong>"🧬 GENESIS AI'ya Sor"</strong> doğal dil yapay zekâ danışmanı.<br/>
+            • <strong>1. 💞 Akıllı Eşleştirme &amp; Soy Danışmanı:</strong> Kümesteki en uygun 5 çifti otomatik bulma, 5 nesil akrabalık (Sewall Wright COI) ve 11 özellikte yavru öngörüsü.<br/>
             • <strong>2. 🗺️ 81 İl/İlçe Haritalı Akıllı Yarış Simülasyonu:</strong> Türkiye haritasında salım-kümes rotası, rüzgâr/arazi riski, mobil kartlarda olası dönüş saati, tahmini hız (m/dk) ve tek tuşla sepetleme.<br/>
-            • <strong>3. 🌾 Akıllı Yem, Suluk Kürü &amp; 1 Aylık Maliyet:</strong> Günün tarihine, canlı hava sıcaklığına ve kuş sayısına göre günlük yem reçetesi ve 30 günlük maliyet tablosu.
+            • <strong>3. 🌾 Akıllı Yem, Özel Rasyon &amp; Teknik Kalori Analizi:</strong> Özel yem ve su rasyonu hazırlama, kalori/protein/aminoasit/pH analizi ve 30 günlük maliyet tablosu.
           </div>
           <div style="background:rgba(15,23,42,0.55); border:1px solid rgba(147,197,253,0.45); border-radius:9px; padding:7px 10px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; gap:8px;">
             <div>
@@ -5907,10 +5860,6 @@ const AvigenGenesisAI = {
     // GÖRÜNÜM 1: AVIGEN GENESIS AI — 3 ÇEKİRDEK MOTOR BAŞLATICI EKRANI
     // ========================================================================
     if (this.state.viewStage !== 'tool') {
-      const latestChat = Array.isArray(this.state.geminiChatHistory) && this.state.geminiChatHistory.length > 0
-        ? this.state.geminiChatHistory[0]
-        : null;
-
       container.innerHTML = `
         <div style="display:flex; flex-direction:column; gap:8px; height:100%; overflow-y:auto; padding-bottom:6px;">
           <!-- ÜST KOMUTA BAŞLIĞI (ANA SAYFADAKİ GÖRSELİN MİNİMAL & FERAH HALİ) -->
@@ -5919,10 +5868,10 @@ const AvigenGenesisAI = {
               <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
                 <span class="cyber-ai-chip-box" style="font-size:8.5px; padding:1px 5px;">AI</span>
                 <span style="font-size:13.5px; font-weight:900; color:var(--ios-text, #0f172a); letter-spacing:0.3px;">AVIGEN GENESIS AI</span>
-                <span class="gene-badge gene-purple" style="font-size:7.8px; padding:1px 5px;">v5.0</span>
+                <span class="gene-badge gene-purple" style="font-size:7.8px; padding:1px 5px;">BİLİMSEL MOTOR</span>
               </div>
               <div style="font-size:9.3px; font-weight:700; color:var(--ios-subtext, #334155); line-height:1.3;">
-                Akıllı Eşleştirme &amp; Soy Danışmanı • Haritalı Yarış • Akıllı Yem
+                Akıllı Eşleştirme &amp; 5 Nesil COI • Haritalı Yarış • Özel Yem &amp; Kalori
               </div>
               <div style="display:flex; gap:5px; align-items:center; margin-top:2px;">
                 <button class="ios-btn ios-btn-outline" style="padding:4px 8px; font-size:9.2px; font-weight:800; background:var(--ios-card, #ffffff); color:#0052cc; border-color:#93c5fd;" onclick="AvigenGenesisAI.openHistoryView()" title="Kaydedilen Geçmiş Analizleri Gör">
@@ -5936,54 +5885,6 @@ const AvigenGenesisAI = {
             <div style="position:absolute; right:0; top:0; bottom:0; width:38%; pointer-events:none; display:flex; align-items:center; justify-content:flex-end;">
               ${this.renderCyberPigeonHeroSvg()}
             </div>
-          </div>
-
-          <!-- DOĞRUDAN GENESIS AI'YA SOR KUTUSU (SESLİ SORU & SESLİ YANIT DESTEKLİ) -->
-          <div class="ios-card" style="padding:8px 10px; border:1.5px solid #7c3aed; background:linear-gradient(135deg, rgba(124,58,237,0.08), rgba(2,132,199,0.06), var(--ios-card));">
-            <div style="display:flex; gap:4px; align-items:center; margin-bottom:5px;">
-              <input type="text" id="launcherGenesisAskInput" class="ios-input" style="flex:1; min-width:0; padding:6px 8px; font-size:10.5px; font-weight:700;" placeholder="🧬 GENESIS AI'ya Yaz veya 🎙️ Konuşarak Sor..." onkeydown="if(event.key==='Enter'){event.preventDefault();AvigenGenesisAI.askGeminiAdvisor(this.value);}" />
-              <button type="button" id="btnMic_launcherGenesisAskInput" class="ios-btn ios-btn-outline" style="padding:6px 9px; font-size:10.8px; font-weight:900; flex-shrink:0; border-color:${this._isListeningVoice && this._activeVoiceInputId === 'launcherGenesisAskInput' ? '#dc2626' : '#7c3aed'}; background:${this._isListeningVoice && this._activeVoiceInputId === 'launcherGenesisAskInput' ? '#fee2e2' : '#f5f3ff'}; color:${this._isListeningVoice && this._activeVoiceInputId === 'launcherGenesisAskInput' ? '#dc2626' : '#5b21b6'};" onclick="AvigenGenesisAI.toggleVoiceQuestion('launcherGenesisAskInput', event)" title="Mikrofonla Konuşarak Soru Sor">
-                ${this._isListeningVoice && this._activeVoiceInputId === 'launcherGenesisAskInput' ? '🔴 Dinliyor' : '🎙️ Sesli Sor'}
-              </button>
-              <button type="button" class="ios-btn ios-btn-outline" data-genesis-autospeak-btn="1" style="padding:6px 8px; font-size:10px; font-weight:900; flex-shrink:0; border-color:${this.isVoiceAutoSpeakEnabled() ? '#059669' : '#cbd5e1'}; background:${this.isVoiceAutoSpeakEnabled() ? '#ecfdf5' : 'var(--ios-card)'}; color:${this.isVoiceAutoSpeakEnabled() ? '#047857' : '#64748b'};" onclick="AvigenGenesisAI.toggleVoiceAutoSpeak(event)" title="GENESIS AI Sesli Cevap (Açık / Kapalı)">
-                ${this.isVoiceAutoSpeakEnabled() ? '🔊' : '🔇'}
-              </button>
-              <button type="button" class="ai-send-btn" style="padding:6px 10px; font-size:10.3px; flex-shrink:0;" onclick="AvigenGenesisAI.askGeminiAdvisor(document.getElementById('launcherGenesisAskInput')?.value)">
-                Sor →
-              </button>
-            </div>
-            <div style="display:flex; gap:4px; flex-wrap:wrap;">
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 7px; font-size:8.6px; font-weight:800;" onclick="AvigenGenesisAI.askGeminiAdvisor('Kümesimdeki en uyumlu 3 damızlık çift hangileri ve COI akrabalık riskleri nedir?', 'breeding_advice')">
-                💞 En İyi 3 Çiftim
-              </button>
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 7px; font-size:8.6px; font-weight:800;" onclick="AvigenGenesisAI.askGeminiAdvisor('Bu haftaki yarış rotamda rüzgâr riskine göre hangi kuşlarımı sepetlemeliyim?', 'race_strategy')">
-                🗺️ Yarış &amp; Sepetleme
-              </button>
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 7px; font-size:8.6px; font-weight:800;" onclick="AvigenGenesisAI.askGeminiAdvisor('Bugünkü hava sıcaklığına ve kümesimdeki kuş sayısına göre kaç gram yem ve sulukta ne vermeliyim?', 'nutrition_advice')">
-                🌾 Bugünkü Yem &amp; Suluk
-              </button>
-            </div>
-            ${this.state.geminiIsLoading ? `
-              <div style="margin-top:6px; padding:6px 8px; font-size:10px; font-weight:800; color:#4c1d95;">
-                🧬 GENESIS AI kümes verilerinizi analiz ediyor...
-              </div>
-            ` : (latestChat ? `
-              <div style="margin-top:6px; background:var(--ios-card); border:1px solid #c4b5fd; border-left:3.5px solid #7c3aed; border-radius:7px; padding:6px 8px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:3px;">
-                  <span style="font-size:9px; font-weight:900; color:#4c1d95;">🧬 GENESIS AI Yanıtı (${escapeHtml(latestChat.time)})</span>
-                  <div style="display:flex; gap:4px; align-items:center;">
-                    <button type="button" class="ios-btn ios-btn-outline" data-genesis-speak-btn="1" style="padding:1.5px 6px; font-size:7.8px; font-weight:900; color:${this._isSpeakingNow ? '#dc2626' : '#047857'}; border-color:${this._isSpeakingNow ? '#fca5a5' : '#6ee7b7'}; background:${this._isSpeakingNow ? '#fef2f2' : '#ecfdf5'};" onclick="AvigenGenesisAI.toggleSpeakLatestAnswer(event)">
-                      ${this._isSpeakingNow ? '⏹️ Sustur' : '🔊 Sesli Dinle'}
-                    </button>
-                    <button type="button" class="ios-btn ios-btn-outline" style="padding:1.5px 6px; font-size:7.8px;" onclick="AvigenGenesisAI.clearGeminiChatHistory()">
-                      ✕ Kapat
-                    </button>
-                  </div>
-                </div>
-                <div style="font-size:8.8px; font-weight:800; color:#0369a1; margin-bottom:3px;">Soru: ${escapeHtml(latestChat.question)}</div>
-                <div style="font-size:9.3px; color:var(--ios-text); line-height:1.4; max-height:150px; overflow-y:auto;">${latestChat.answerHtml}</div>
-              </div>
-            ` : '')}
           </div>
 
           <!-- 3 ÇEKİRDEK MOTOR KARTI -->
@@ -6127,57 +6028,6 @@ const AvigenGenesisAI = {
               </div>
             </details>
           ` : ''}
-
-          <!-- BİRLEŞİK "🧬 GENESIS AI'YA SOR" CANLI KÜMES & SOY DANIŞMANI (SESLİ SORU & SESLİ YANIT DESTEKLİ) -->
-          <div style="background:linear-gradient(135deg, rgba(124,58,237,0.08), rgba(2,132,199,0.07)); border:1px solid #c4b5fd; border-radius:8px; padding:6px 8px;">
-            <div style="display:flex; gap:4px; align-items:center; margin-bottom:4px;">
-              <input type="text" id="geminiPromptInput" class="ios-input" style="flex:1; min-width:0; padding:5px 8px; font-size:10.3px; font-weight:700;" placeholder="🧬 GENESIS AI'ya Yaz veya 🎙️ Konuşarak Sor..." value="${escapeHtml(this.state.geminiDraftPrompt || '')}" onkeydown="if(event.key==='Enter'){event.preventDefault();AvigenGenesisAI.askGeminiAdvisor();}" />
-              <button type="button" id="btnMic_geminiPromptInput" class="ios-btn ios-btn-outline" style="padding:5px 8px; font-size:10.3px; font-weight:900; flex-shrink:0; border-color:${this._isListeningVoice && this._activeVoiceInputId === 'geminiPromptInput' ? '#dc2626' : '#7c3aed'}; background:${this._isListeningVoice && this._activeVoiceInputId === 'geminiPromptInput' ? '#fee2e2' : '#f5f3ff'}; color:${this._isListeningVoice && this._activeVoiceInputId === 'geminiPromptInput' ? '#dc2626' : '#5b21b6'};" onclick="AvigenGenesisAI.toggleVoiceQuestion('geminiPromptInput', event)" title="Mikrofonla Konuşarak Soru Sor">
-                ${this._isListeningVoice && this._activeVoiceInputId === 'geminiPromptInput' ? '🔴 Dinliyor' : '🎙️ Sesli'}
-              </button>
-              <button type="button" class="ios-btn ios-btn-outline" data-genesis-autospeak-btn="1" style="padding:5px 7px; font-size:9.8px; font-weight:900; flex-shrink:0; border-color:${this.isVoiceAutoSpeakEnabled() ? '#059669' : '#cbd5e1'}; background:${this.isVoiceAutoSpeakEnabled() ? '#ecfdf5' : 'var(--ios-card)'}; color:${this.isVoiceAutoSpeakEnabled() ? '#047857' : '#64748b'};" onclick="AvigenGenesisAI.toggleVoiceAutoSpeak(event)" title="GENESIS AI Sesli Cevap (Açık / Kapalı)">
-                ${this.isVoiceAutoSpeakEnabled() ? '🔊' : '🔇'}
-              </button>
-              <button type="button" class="ai-send-btn" style="padding:5px 9px; font-size:10px; flex-shrink:0;" onclick="AvigenGenesisAI.askGeminiAdvisor()">
-                Sor →
-              </button>
-            </div>
-            <div style="display:flex; gap:4px; flex-wrap:wrap;">
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.4px; font-weight:800;" onclick="AvigenGenesisAI.askGeminiAdvisor('Seçili erkek ve dişi kuşumun 5 nesil soyağacını, ortak atalarını ve doğacak yavru potansiyelini yorumla.', 'pair_deep')">
-                🧬 Seçili Çifti Yorumla
-              </button>
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.4px; font-weight:800;" onclick="AvigenGenesisAI.askGeminiAdvisor('Kümesimdeki en uyumlu 3 damızlık çift hangileri ve COI akrabalık riskleri nedir?', 'breeding_advice')">
-                💞 En İyi 3 Çiftim
-              </button>
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.4px; font-weight:800;" onclick="AvigenGenesisAI.askGeminiAdvisor('Bu haftaki yarış rotamda rüzgâr riskine göre hangi kuşlarımı sepetlemeliyim?', 'race_strategy')">
-                🗺️ Yarış Stratejim
-              </button>
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.4px; font-weight:800;" onclick="AvigenGenesisAI.askGeminiAdvisor('Bugünkü hava sıcaklığına ve kümesimdeki kuş sayısına göre kaç gram yem ve sulukta ne vermeliyim?', 'nutrition_advice')">
-                🌾 Bugünkü Yem
-              </button>
-            </div>
-            ${this.state.geminiIsLoading ? `
-              <div style="margin-top:5px; padding:5px 7px; font-size:9.8px; font-weight:800; color:#4c1d95;">
-                🧬 GENESIS AI kümes verilerinizi analiz ediyor...
-              </div>
-            ` : (latestChat ? `
-              <div style="margin-top:6px; background:var(--ios-card); border:1px solid #c4b5fd; border-left:3.5px solid #7c3aed; border-radius:7px; padding:6px 8px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:3px;">
-                  <span style="font-size:9px; font-weight:900; color:#4c1d95;">🧬 GENESIS AI Yanıtı (${escapeHtml(latestChat.time)})</span>
-                  <div style="display:flex; gap:4px; align-items:center;">
-                    <button type="button" class="ios-btn ios-btn-outline" data-genesis-speak-btn="1" style="padding:1.5px 6px; font-size:7.8px; font-weight:900; color:${this._isSpeakingNow ? '#dc2626' : '#047857'}; border-color:${this._isSpeakingNow ? '#fca5a5' : '#6ee7b7'}; background:${this._isSpeakingNow ? '#fef2f2' : '#ecfdf5'};" onclick="AvigenGenesisAI.toggleSpeakLatestAnswer(event)">
-                      ${this._isSpeakingNow ? '⏹️ Sustur' : '🔊 Sesli Dinle'}
-                    </button>
-                    <button type="button" class="ios-btn ios-btn-outline" style="padding:1.5px 6px; font-size:7.8px;" onclick="AvigenGenesisAI.clearGeminiChatHistory()">
-                      ✕ Kapat
-                    </button>
-                  </div>
-                </div>
-                <div style="font-size:8.8px; font-weight:800; color:#0369a1; margin-bottom:3px;">Soru: ${escapeHtml(latestChat.question)}</div>
-                <div style="font-size:9.3px; color:var(--ios-text); line-height:1.4; max-height:150px; overflow-y:auto;">${latestChat.answerHtml}</div>
-              </div>
-            ` : '')}
-          </div>
         </div>
       `;
     } else if (this.state.activeMode === 'smart_race') {

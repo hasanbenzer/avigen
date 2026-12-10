@@ -14005,7 +14005,7 @@ const AvigenUxManager = {
             <div style="display:flex; justify-content:space-between; align-items:center; background:var(--ios-card-alt); border:1.5px solid ${curTier.id === 'GENETICS_AI' ? '#7c3aed' : 'var(--ios-border)'}; border-radius:9px; padding:7px 9px;">
               <div>
                 <div style="font-size:11px; font-weight:900; color:#7c3aed;">2. AVIGEN GENESIS AI (899 TL/ay • 8.990 TL/yıl) <span class="gene-badge gene-green" style="font-size:8px;">İlk 3 Ay Ücretsiz</span></div>
-                <div style="font-size:9.5px; color:var(--ios-subtext);">Standart paket + GENESIS AI 5 nesil akıllı eşleştirme, GENESIS AI'ya Sor, haritalı yarış simülasyonu ve akıllı yem/maliyet</div>
+                <div style="font-size:9.5px; color:var(--ios-subtext);">Standart paket + GENESIS AI 5 nesil akıllı eşleştirme, haritalı yarış simülasyonu, özel yem/su rasyonu ve teknik kalori analizi</div>
               </div>
               <div style="display:flex; gap:4px; flex-shrink:0;">
                 <button class="ios-btn ios-btn-purple" style="padding:5px 9px; font-size:9.5px;" onclick="AvigenUxManager.openCheckoutForTier('GENETICS_AI')">
@@ -14079,82 +14079,6 @@ const AvigenUxManager = {
             2️⃣ Eski AVIGEN uygulamasını telefondan kaldırıp İndirilenler'deki yeni <strong>AVIGEN.apk</strong> dosyasını kurun ve <strong>📋 Yedek Kodu Yapıştır / Yükle</strong> ile tüm kuşlarınızı geri yükleyin. (Bu işlemden sonraki tüm güncellemeler çakışma olmadan doğrudan üzerine kurulur!)
           </div>
         </div>
-
-        <!-- 0.5 GENESIS AI – BULUT SİNİR AĞI BAĞLANTISI (BOŞ OLDUĞUNDA ADIM ADIM KURULUM VE BİLGİLENDİRME REHBERLİ) -->
-        ${(() => {
-          const currentSavedApiKey = (typeof AvigenGenesisAI !== 'undefined' && typeof AvigenGenesisAI.getGeminiApiKey === 'function')
-            ? AvigenGenesisAI.getGeminiApiKey()
-            : (localStorage.getItem('avigen_gemini_free_api_key_v1') || '').trim();
-          return `
-        <div class="ios-card" style="padding:11px 12px; border:1.5px solid #7c3aed; background:linear-gradient(135deg, rgba(124,58,237,0.06), rgba(2,132,199,0.05));">
-          <div class="ios-card-title" style="margin-bottom:5px; display:flex; justify-content:space-between; align-items:center;">
-            <span style="color:#4c1d95;">🧬 GENESIS AI – Bulut Sinir Ağı Ayarı</span>
-            <span class="gene-badge ${this.hasGeneticsAiAccess() ? (currentSavedApiKey ? 'gene-green' : 'gene-purple') : 'gene-gold'}">
-              ${this.hasGeneticsAiAccess() ? (currentSavedApiKey ? '🟢 Canlı Sinir Ağı Aktif' : '🧬 Yerleşik Motor Aktif') : '🔒 AVIGEN AI Aboneliği'}
-            </span>
-          </div>
-          ${this.hasGeneticsAiAccess() ? `
-            <div style="font-size:9.8px; color:var(--ios-subtext); margin-bottom:7px; line-height:1.38;">
-              <strong>GENESIS AI</strong> tüm sorularınızı yerleşik bilimsel kümes motoruyla anında yanıtlar. İsteğe bağlı kişisel <strong>GENESIS AI Bulut Sinir Ağı Anahtarınızı</strong> girerek derin doğal dil sinir ağını da aktif edebilirsiniz (Girdiğiniz anahtar güncellemelerde ve yedeklerde sabit korunur):
-            </div>
-            <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-bottom:7px;">
-              <input type="text" id="settingsGeminiApiKeyInput" class="ios-input" style="flex:1; min-width:165px; padding:7px 9px; font-size:11px; font-weight:800;" placeholder="AIzaSy... ile başlayan Bulut Anahtarınızı girin" value="${escapeHtml(currentSavedApiKey)}" oninput="if(typeof AvigenGenesisAI!=='undefined' && typeof AvigenGenesisAI.autoPersistGeminiKeyFromInput==='function'){AvigenGenesisAI.autoPersistGeminiKeyFromInput(this.value);}" onchange="if(typeof AvigenGenesisAI!=='undefined' && typeof AvigenGenesisAI.autoPersistGeminiKeyFromInput==='function'){AvigenGenesisAI.autoPersistGeminiKeyFromInput(this.value);}" />
-              <button type="button" class="ios-btn ios-btn-outline" style="padding:7px 9px; font-size:9.8px; font-weight:800;" onclick="(async()=>{const el=document.getElementById('settingsGeminiApiKeyInput');if(!el)return;let txt='';if(navigator.clipboard&&navigator.clipboard.readText){try{txt=await navigator.clipboard.readText();}catch(e){}}if(!txt.trim()){const m=prompt('📋 Kopyaladığınız AIzaSy... ile başlayan Bulut Sinir Ağı Anahtarını buraya yapıştırın:',el.value||'');if(m===null)return;txt=m;}if(txt.trim()){el.value=txt.trim();if(typeof AvigenGenesisAI!=='undefined'){AvigenGenesisAI.saveGeminiApiKeyFromInput('settingsGeminiApiKeyInput');}}})()">
-                📋 Yapıştır
-              </button>
-              <button type="button" class="ios-btn ios-btn-primary" style="padding:7px 10px; font-size:10px; font-weight:900;" onclick="if(typeof AvigenGenesisAI!=='undefined'){AvigenGenesisAI.saveGeminiApiKeyFromInput('settingsGeminiApiKeyInput');}">
-                💾 Kaydet
-              </button>
-            </div>
-            ${!currentSavedApiKey ? `
-              <div style="background:#f5f3ff; border:1.5px solid #c4b5fd; border-radius:9px; padding:8px 10px; font-size:9.3px; color:#4c1d95; line-height:1.45;">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
-                  <span style="font-weight:900; font-size:10px; color:#5b21b6;">
-                    📌 Ücretsiz Bulut Yapay Zekâ (API) Anahtarı Nasıl Alınır? (Adım Adım)
-                  </span>
-                  <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.6px; font-weight:900; color:#5b21b6; border-color:#c4b5fd; background:#ffffff;" onclick="AvigenUxManager.openUserGuideModal('apikey')">
-                    📖 Detaylı API Rehberi →
-                  </button>
-                </div>
-                • <strong>Zorunlu mu?</strong> Hayır! Kutuyu boş bıraksanız bile <strong>GENESIS AI Yerleşik Bilimsel Kümes Motoru</strong> tüm 5 nesil COI, eşleştirme, haritalı yarış ve yem analizlerini <strong>anahtarsız %100 çalıştırır</strong>. Kişisel anahtar yalnızca <em>"GENESIS AI'ya Sor"</em> sohbetinde sınırsız derin bulut yanıtları içindir (Tamamen ücretsizdir, kredi kartı istemez).<br/>
-                • <strong>1. Adım (Sayfayı Aç):</strong> Aşağıdaki <strong>"🔗 1. Adım: Google AI Studio Sayfasını Aç"</strong> butonuna dokunun ve telefonunuzdaki normal <strong>Gmail (Google)</strong> hesabınızla giriş yapın.<br/>
-                • <strong>2. Adım (Anahtar Üret):</strong> Sayfanın üstündeki mavi <strong>"Get API key"</strong> veya <strong>"Create API key"</strong> tuşuna basın. İlk kez giriyorsanız onay kutusunu işaretleyip <strong>"Create API key in new project"</strong> (Yeni projede anahtar oluştur) seçeneğine dokunun.<br/>
-                • <strong>3. Adım (Kopyala &amp; Kaydet):</strong> Ekranda <strong><code>AIzaSy...</code></strong> ile başlayan 39 karakterlik kodunuz çıkacaktır. Yanındaki <strong>"Copy" (Kopyala)</strong> tuşuna basın, ardından bu ekrana dönüp yukarıdaki <strong>"📋 Yapıştır"</strong> ve <strong>"💾 Kaydet"</strong> butonuna basın.
-                <div style="display:grid; grid-template-columns:1.25fr 1fr; gap:6px; margin-top:7px;">
-                  <button type="button" class="ios-btn ios-btn-purple" style="padding:7px 8px; font-size:9.3px; font-weight:900;" onclick="openExternalUrlSafe('https://aistudio.google.com/app/apikey')">
-                    🔗 1. Adım: Google AI Studio Aç
-                  </button>
-                  <button type="button" class="ios-btn ios-btn-green" style="padding:7px 8px; font-size:9.3px; font-weight:900;" onclick="openExternalUrlSafe('https://wa.me/905327820385?text=' + encodeURIComponent('Merhaba, AVIGEN GENESIS AI Bulut Sinir Ağı Anahtarı kurulumu için destek / hazır anahtar talep ediyorum.'))">
-                    📲 WhatsApp Kurulum Desteği
-                  </button>
-                </div>
-              </div>
-            ` : `
-              <div style="background:#ecfdf5; border:1px solid #6ee7b7; border-radius:8px; padding:6px 9px; font-size:9.2px; color:#065f46; display:flex; justify-content:space-between; align-items:center;">
-                <span>✅ <strong>Kişisel Bulut Sinir Ağı Anahtarınız Sabit Kayıtlı ve Aktif! (${escapeHtml(currentSavedApiKey.slice(0, 10))}••••)</strong></span>
-                <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 7px; font-size:8.5px; color:#dc2626; border-color:#fca5a5;" onclick="if(confirm('Kayıtlı Bulut Sinir Ağı Anahtarınızı silmek istediğinize emin misiniz?')){if(typeof AvigenGenesisAI!=='undefined') AvigenGenesisAI.clearSavedGeminiApiKey(); AvigenUxManager.renderProfileAccountSection();}">Anahtarı Temizle</button>
-              </div>
-            `}
-          ` : `
-            <div style="font-size:9.8px; color:var(--ios-subtext); margin-bottom:7px; line-height:1.38;">
-              <strong>GENESIS AI'ya Sor</strong> ve bulut sinir ağı özellikleri <strong>AVIGEN AI</strong> aboneliğine dahildir. Lisans kodunuzu girerek veya <strong>0 532 782 03 85</strong> WhatsApp hattından kod isteyerek aktif edebilirsiniz:
-            </div>
-            <div style="background:#f5f3ff; border:1px solid #c4b5fd; border-radius:8px; padding:7px 9px; font-size:9.1px; color:#4c1d95; line-height:1.38; margin-bottom:7px;">
-              📌 <strong>Nasıl Çalışır &amp; Nasıl Doldurulur?</strong><br/>
-              • <strong>AVIGEN AI</strong> lisansınızı aktif ettiğinizde burada <strong>Bulut Sinir Ağı Anahtarı</strong> kutusu açılır.<br/>
-              • Kutuyu boş bıraksanız dahi <strong>GENESIS AI Yerleşik Bilimsel Kümes Motoru</strong> tüm eşleştirme, yarış ve yem analizlerini anında yapar; isterseniz tek tuşla ücretsiz <code>AIzaSy...</code> bulut anahtarınızı yapıştırarak derin sinir ağını da bağlayabilirsiniz.
-            </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-              <button type="button" class="ios-btn ios-btn-purple" style="padding:7px 8px; font-size:10px; font-weight:900;" onclick="AvigenUxManager.openSubscriptionModal('checkout')">
-                🔑 Lisans Kodu Gir
-              </button>
-              <button type="button" class="ios-btn ios-btn-green" style="padding:7px 8px; font-size:10px; font-weight:900;" onclick="AvigenUxManager.requestLicenseViaWhatsApp('8.990 TL', 'Yıllık (365 Gün)')">
-                📲 Kod İste (0532 782 03 85)
-              </button>
-            </div>
-          `}
-        </div>`;
-        })()}
 
         <!-- 1. GÖRSEL TEMA SEÇİMİ & YARIŞ MESAFE SINIRLARI (BİRLEŞİK PRATİK KART) -->
         <div class="ios-card" style="padding:11px 12px;">
@@ -14236,7 +14160,7 @@ const AvigenUxManager = {
           </div>
 
           <button type="button" class="ios-btn ios-btn-outline" style="width:100%; padding:7px; font-size:10px;" onclick="AvigenSystemAuditQA.runAndRenderInSecurityPane()">
-            🧪 26 Otomatik Sistem, Yol Haritası, Sesli Danışman &amp; Bilimsel Doğruluk Testini Çalıştır
+            🧪 27 Otomatik Sistem, Özel Rasyon Biyokimyası &amp; Bilimsel Doğruluk Testini Çalıştır
           </button>
           <div id="avigenQaTestOutputBox" style="margin-top:7px;"></div>
         </div>
@@ -14503,7 +14427,7 @@ const AvigenUxManager = {
             <div style="display:flex; justify-content:space-between; align-items:center;">
               <div>
                 <div style="font-size:12.5px; font-weight:900; color:#7c3aed;">2. AVIGEN GENESIS AI <span class="gene-badge gene-purple" style="font-size:8.5px;">İlk 3 Ay Ücretsiz • Tam Sürüm</span></div>
-                <div style="font-size:9.5px; color:var(--ios-subtext);">AVIGEN Standart + GENESIS AI: 5 Nesil Akıllı Eşleştirme, GENESIS AI'ya Sor, Haritalı Yarış Simülasyonu &amp; Akıllı Yem/Maliyet</div>
+                <div style="font-size:9.5px; color:var(--ios-subtext);">AVIGEN Standart + GENESIS AI: 5 Nesil Akıllı Eşleştirme, Haritalı Yarış Simülasyonu, Özel Yem/Su Rasyonu &amp; Kalori Analizi</div>
               </div>
               <div style="text-align:right; flex-shrink:0; margin-left:6px;">
                 <div style="font-size:13.5px; font-weight:900; color:#7c3aed;">${isYearly ? '8.990 TL/yıl' : '899 TL/ay'}</div>
@@ -14541,16 +14465,11 @@ const AvigenUxManager = {
     const body = document.getElementById('avigenUserGuideBody');
     if (!modal || !body) return;
 
-    const savedApiKey = (localStorage.getItem('avigen_gemini_free_api_key_v1') || '').trim();
-
     body.innerHTML = `
       <div style="display:flex; flex-direction:column; gap:8px; font-size:10.5px;">
         <div class="sub-pills" style="gap:3px; padding:3px; flex-wrap:wrap;">
           <button class="sub-pill ${tab === 'howto' ? 'active' : ''}" style="font-size:9.1px; padding:5px 4px;" onclick="AvigenUxManager.openUserGuideModal('howto')">
             📖 Nasıl Kullanılır?
-          </button>
-          <button class="sub-pill ${tab === 'apikey' ? 'active' : ''}" style="font-size:9.1px; padding:5px 4px;" onclick="AvigenUxManager.openUserGuideModal('apikey')">
-            🔑 API Anahtarı
           </button>
           <button class="sub-pill ${tab === 'features' ? 'active' : ''}" style="font-size:9.1px; padding:5px 4px;" onclick="AvigenUxManager.openUserGuideModal('features')">
             🧭 Sekmeler
@@ -14601,12 +14520,11 @@ const AvigenUxManager = {
             </div>
 
             <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-left:3.5px solid #db2777; border-radius:9px; padding:8px 10px;">
-              <div style="font-weight:900; color:#be185d; font-size:11px; margin-bottom:3px;">5️⃣ GENESIS AI — 3 Çekirdek Yapay Zekâ Motoru &amp; "GENESIS AI'ya Sor"</div>
+              <div style="font-weight:900; color:#be185d; font-size:11px; margin-bottom:3px;">5️⃣ GENESIS AI — 3 Çekirdek Bilimsel Analiz Motoru</div>
               <div style="color:var(--ios-text); line-height:1.4;">
                 • <strong>1. 💞 Akıllı Eşleştirme &amp; Soy Danışmanı:</strong> 5 nesil Sewall Wright COI akrabalık katsayısı, ortak şampiyon ata tespiti, kümesinizdeki en uyumlu 5 çiftin otomatik taranması ve 11 özellikte yavru potansiyeli.<br/>
                 • <strong>2. 🗺️ 81 İl/İlçe Haritalı Akıllı Yarış Simülasyonu:</strong> Türkiye haritasında salım-kümes rotası, rüzgâr/sıcaklık/rakım riski, her kuş için uygunluk puanı, tahmini hız (m/dk) ve tek tuşla sepetleme.<br/>
-                • <strong>3. 🌾 Akıllı Yem, Suluk Kürü &amp; 1 Aylık Maliyet:</strong> Günün tarihine, mevsime, hava sıcaklığına ve kuş sayısına göre günlük gramaj, suluk takviyesi ve 30 günlük maliyet tablosu.<br/>
-                • <strong>🧬 GENESIS AI'ya Sor (🎙️ Sesli Soru &amp; 🔊 Sesli Cevap):</strong> Soru kutusuna yazarak veya yanındaki <strong>🎙️</strong> mikrofon tuşuna basıp konuşarak Türkçe soru sorabilir; cevabı hem yazılı okuyabilir hem de <strong>🔊 Sesli Dinle</strong> özelliğiyle Türkçe sesli olarak dinleyebilirsiniz (Ücretsiz API anahtarı kurulumu için üstteki <strong>🔑 API Anahtarı</strong> sekmesine bakın).
+                • <strong>3. 🌾 Akıllı Yem, Özel Rasyon &amp; Teknik Kalori Analizi:</strong> Kendi yem ve suluk rasyonunuzu kg veya % ile hazırlama, canlı kalori (kcal), protein, yağ, Lizin/Metiyonin, Ca:P, suluk pH/kimyasal uyum analizi ve 30 günlük maliyet tablosu.
               </div>
             </div>
 
@@ -14629,82 +14547,6 @@ const AvigenUxManager = {
               </div>
             </div>
           </div>
-        ` : (tab === 'apikey' ? `
-          <div style="display:flex; flex-direction:column; gap:7px; max-height:70vh; overflow-y:auto; padding-right:2px;">
-            <div style="background:linear-gradient(135deg,#f5f3ff,#eff6ff); border:1.5px solid #7c3aed; border-radius:10px; padding:9px 11px; line-height:1.42;">
-              <div style="font-weight:900; color:#4c1d95; font-size:11.5px; margin-bottom:3px;">
-                🔑 Ücretsiz Bulut Yapay Zekâ (API) Anahtarı Nedir ve Nasıl Alınır?
-              </div>
-              <div style="color:#1e293b; font-size:10px;">
-                • <strong>Almak Zorunlu mu?</strong> Hayır! Anahtar kutusunu boş bıraksanız bile <strong>AVIGEN Yerleşik Bilimsel Kümes Motoru</strong> tüm 5 nesil COI akrabalık, eşleştirme, haritalı yarış simülasyonu ve 7 günlük yem/suluk hesaplamalarını <strong>hiçbir anahtar olmadan %100 çalıştırır</strong>.<br/>
-                • <strong>Ne İşe Yarar?</strong> Yalnızca <strong>"🧬 GENESIS AI'ya Sor"</strong> sohbet kutusunda serbest Türkçe sorularınıza en derin bulut sinir ağıyla sınırsız yanıt almak için kullanılır.<br/>
-                • <strong>Ücretli mi?</strong> Hayır, Google tarafından <strong>tamamen ücretsiz (0 TL)</strong> verilir, kredi kartı istemez ve günde 1.500 soruya kadar ücretsiz kullanım hakkı tanır.
-              </div>
-            </div>
-
-            <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-left:4px solid #0066ff; border-radius:9px; padding:8px 10px; line-height:1.44;">
-              <div style="font-weight:900; color:#0052cc; font-size:11px; margin-bottom:3px;">
-                1️⃣ Adım 1: Resmi Google AI Studio Anahtar Sayfasını Açın
-              </div>
-              <div style="color:var(--ios-text);">
-                Aşağıdaki <strong>"🔗 1. Adım: Google AI Studio Sayfasını Aç"</strong> butonuna dokunun (adres: <code>aistudio.google.com/app/apikey</code>). Açılan sayfada telefonunuzda zaten açık olan normal <strong>Gmail (Google)</strong> hesabınızla giriş yapın.
-              </div>
-              <button type="button" class="ios-btn ios-btn-primary" style="width:100%; margin-top:6px; padding:8px; font-size:10.5px; font-weight:900;" onclick="openExternalUrlSafe('https://aistudio.google.com/app/apikey')">
-                🔗 1. Adım: Google AI Studio Anahtar Sayfasını Aç (Ücretsiz)
-              </button>
-            </div>
-
-            <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-left:4px solid #7c3aed; border-radius:9px; padding:8px 10px; line-height:1.44;">
-              <div style="font-weight:900; color:#5b21b6; font-size:11px; margin-bottom:3px;">
-                2️⃣ Adım 2: "Create API key" (Anahtar Oluştur) Butonuna Basın
-              </div>
-              <div style="color:var(--ios-text);">
-                • Sayfaya ilk kez giriyorsanız kullanım koşullarını onaylama kutucuğunu işaretleyip <strong>"Continue" (Devam Et)</strong> tuşuna basın.<br/>
-                • Sayfanın üst kısmındaki mavi renkli <strong>"Get API key"</strong> veya <strong>"Create API key"</strong> butonuna dokunun.<br/>
-                • Açılan pencerede <strong>"Create API key in new project"</strong> (Yeni projede API anahtarı oluştur) seçeneğine basın ve 3–4 saniye bekleyin.
-              </div>
-            </div>
-
-            <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-left:4px solid #059669; border-radius:9px; padding:8px 10px; line-height:1.44;">
-              <div style="font-weight:900; color:#047857; font-size:11px; margin-bottom:3px;">
-                3️⃣ Adım 3: "AIzaSy..." İle Başlayan Kodu Kopyalayın
-              </div>
-              <div style="color:var(--ios-text);">
-                • Ekranda <strong><code>AIzaSy...</code></strong> harfleriyle başlayan 39 karakterlik kişisel anahtar kodunuz görünecektir.<br/>
-                • Kodun hemen yanındaki <strong>"Copy" (Kopyala)</strong> butonuna dokunarak anahtarı telefonunuzun panosuna kopyalayın.
-              </div>
-            </div>
-
-            <div style="background:var(--ios-card-alt); border:1.5px solid #10b981; border-left:4px solid #059669; border-radius:9px; padding:9px 10px; line-height:1.44;">
-              <div style="font-weight:900; color:#065f46; font-size:11px; margin-bottom:4px;">
-                4️⃣ Adım 4: Kopyaladığınız Anahtarı Hemen Buraya Yapıştırıp Kaydedin
-              </div>
-              <div style="color:var(--ios-text); font-size:9.8px; margin-bottom:6px;">
-                Ayarlar ekranına gitmenize bile gerek yok! Kopyaladığınız <strong><code>AIzaSy...</code></strong> kodunu doğrudan aşağıdaki kutuya yapıştırıp <strong>💾 Kaydet</strong> tuşuna basabilirsiniz:
-              </div>
-              <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-                <input type="text" id="guideGeminiApiKeyInput" class="ios-input" style="flex:1; min-width:155px; padding:7px 9px; font-size:11px; font-weight:800;" placeholder="AIzaSy... ile başlayan kodu buraya yapıştırın" value="${escapeHtml(savedApiKey)}" />
-                <button type="button" class="ios-btn ios-btn-outline" style="padding:7px 9px; font-size:9.8px; font-weight:800;" onclick="(async()=>{const el=document.getElementById('guideGeminiApiKeyInput');if(!el)return;let txt='';if(navigator.clipboard&&navigator.clipboard.readText){try{txt=await navigator.clipboard.readText();}catch(e){}}if(!txt.trim()){const m=prompt('📋 Kopyaladığınız AIzaSy... ile başlayan API Anahtarını buraya yapıştırın:',el.value||'');if(m===null)return;txt=m;}if(txt.trim()){el.value=txt.trim();if(typeof AvigenGenesisAI!=='undefined'){AvigenGenesisAI.saveGeminiApiKeyFromInput('guideGeminiApiKeyInput');}AvigenUxManager.openUserGuideModal('apikey');}})()">
-                  📋 Yapıştır
-                </button>
-                <button type="button" class="ios-btn ios-btn-green" style="padding:7px 11px; font-size:10px; font-weight:900;" onclick="if(typeof AvigenGenesisAI!=='undefined'){AvigenGenesisAI.saveGeminiApiKeyFromInput('guideGeminiApiKeyInput');}AvigenUxManager.openUserGuideModal('apikey');">
-                  💾 Kaydet
-                </button>
-              </div>
-              ${savedApiKey ? `
-                <div style="margin-top:6px; background:#ecfdf5; border:1px solid #6ee7b7; border-radius:7px; padding:5px 8px; font-size:9.5px; color:#065f46; font-weight:800;">
-                  ✅ Kişisel Bulut API Anahtarınız Kayıtlı ve Aktif! (${escapeHtml(savedApiKey.slice(0, 10))}••••••••)
-                </div>
-              ` : ''}
-            </div>
-
-            <div style="background:#fffbeb; border:1px solid #fde68a; border-radius:9px; padding:8px 10px; font-size:9.6px; color:#92400e; line-height:1.4;">
-              💬 <strong>Yardım mı Lazım?</strong> Anahtar alma sırasında takılırsanız aşağıdaki butona basarak WhatsApp destek hattımızdan (<strong>0 532 782 03 85</strong>) hazır kurulum desteği isteyebilirsiniz:
-              <button type="button" class="ios-btn ios-btn-green" style="width:100%; margin-top:6px; padding:7px; font-size:10px; font-weight:900;" onclick="openExternalUrlSafe('https://wa.me/905327820385?text=' + encodeURIComponent('Merhaba, AVIGEN GENESIS AI ücretsiz API anahtarı kurulumu için destek rica ediyorum.'))">
-                📲 WhatsApp'tan API Anahtarı Kurulum Desteği İste (0 532 782 03 85)
-              </button>
-            </div>
-          </div>
         ` : (tab === 'features' ? `
           <div style="display:flex; flex-direction:column; gap:7px; max-height:70vh; overflow-y:auto; padding-right:2px;">
             <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-radius:9px; padding:8px 10px; line-height:1.45;">
@@ -14724,9 +14566,9 @@ const AvigenUxManager = {
 
             <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-radius:9px; padding:8px 10px; line-height:1.45;">
               <strong style="color:#7c3aed; font-size:11px;">🧬 3. Sekme: GENESIS AI (Yapay Zekâ Karar Destek Merkezi)</strong><br/>
-              • <strong>1. GENESIS AI – Akıllı Eşleştirme &amp; Soy Danışmanı:</strong> 5 nesil Sewall Wright COI akrabalık hesabı, ortak ata tespiti, kümes içi en uygun 5 çift önerisi, 11 özellikte yavru tahmini ve <em>"🧬 GENESIS AI'ya Sor"</em> danışmanı.<br/>
+              • <strong>1. GENESIS AI – Akıllı Eşleştirme &amp; Soy Danışmanı:</strong> 5 nesil Sewall Wright COI akrabalık hesabı, ortak ata tespiti, kümes içi en uygun 5 çift önerisi ve 11 özellikte yavru tahmini.<br/>
               • <strong>2. GENESIS AI – Haritalı Akıllı Yarış Simülasyonu:</strong> Türkiye 81 il/ilçe uydu ve arazi haritası üzerinde rota, rüzgâr ve rakım analizi; her kuş için uygunluk puanı, tahmini dönüş saati ve tek tuşla yarışa sepetleme.<br/>
-              • <strong>3. GENESIS AI – Akıllı Yem, Sıvı &amp; 1 Aylık Maliyet:</strong> Mevsime, hava sıcaklığına ve kuş sayısına göre günlük yem reçetesi, suluk takviyesi ve 30 günlük TL maliyet tablosu.
+              • <strong>3. GENESIS AI – Akıllı Yem, Özel Rasyon &amp; Teknik Kalori Analizi:</strong> Özel yem ve su rasyonu hazırlama, kalori/protein/aminoasit/pH analizi ve 30 günlük TL maliyet tablosu.
             </div>
 
             <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-radius:9px; padding:8px 10px; line-height:1.45;">
@@ -14738,7 +14580,7 @@ const AvigenUxManager = {
 
             <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-radius:9px; padding:8px 10px; line-height:1.45;">
               <strong style="color:#0f172a; font-size:11px;">⚙️ 5. Sekme: Profil &amp; Ayarlar (Yedek Kasası, Güncelleme, Lisans &amp; Bilim Bankası)</strong><br/>
-              • <strong>⚙️ Ayarlar &amp; Yedek:</strong> Veri kaybı olmadan canlı sürüm güncelleme (<em>⚡ Şimdi Güncelle</em>), <strong>📱 Uygulama İçi Kayıtlı Yedeklerim Kasası (Dosya Aramadan Tek Tuşla Yükle)</strong>, WhatsApp belge dosyası paylaşımı, Android görünür <code>.txt</code> yedek indirme, API anahtarı kurulumu ve 25 otomatik sistem testi.<br/>
+              • <strong>⚙️ Ayarlar &amp; Yedek:</strong> Veri kaybı olmadan canlı sürüm güncelleme (<em>⚡ Şimdi Güncelle</em>), <strong>📱 Uygulama İçi Kayıtlı Yedeklerim Kasası (Dosya Aramadan Tek Tuşla Yükle)</strong>, WhatsApp belge dosyası paylaşımı, Android görünür <code>.txt</code> yedek indirme ve 27 otomatik sistem testi.<br/>
               • <strong>👤 Hesap &amp; Abonelik:</strong> Şifreli yetiştirici hesabı, 90 günlük ücretsiz tam sürüm takibi ve Cihaz Kimlik Kodunuza (<em>AVG-XXXX-XXXX</em>) özel lisans aktivasyonu.<br/>
               • <strong>🔬 Bilim Bankası:</strong> Yarış güvercini genetiği (LDHA, DRD4, CRY4, CASK, GSR) üzerine DOI/PMID doğrulanmış hakemli akademik makale arşivi.
             </div>
@@ -14778,7 +14620,7 @@ const AvigenUxManager = {
               • <strong>F-KER / MSTN:</strong> İpeksi telek kalitesi (F-KER) ve göğüs kası hacmini (MSTN) kontrol eden genetik işaretleyicilerdir.
             </div>
           </div>
-        `))}
+        `)}
       </div>
     `;
 
@@ -15277,10 +15119,10 @@ const AvigenAutoUpdater = {
   OTA_BUNDLE_STORAGE_KEY: 'avigen_ota_live_bundle_v1',
 
   state: {
-    localVersion: '5.9.2',
-    localBuild: 592,
-    remoteVersion: '5.9.2',
-    remoteBuild: 592,
+    localVersion: '5.9.3',
+    localBuild: 593,
+    remoteVersion: '5.9.3',
+    remoteBuild: 593,
     remoteTitle: "AVIGEN v5.8.0 — Yetiştirici Verimlilik & Doğruluk Paketi: Otomatik Damızlık/Yarışçı/Yavru Kadro Tespiti, Tek Kuş İçin En İyi 5 Eş Seçici, Aktif Yuva Çakışma Rozeti, Pedigri Ata/Kardeş/Yavru Geçişi",
     remoteNotes: [
       "90 Gün (3 Ay) Ücretsiz Tam Sürüm (GENESIS AI) Deneme & Yeni Üyelik Modeli: İlk 90 gün tüm özellikler ücretsiz; 90 gün sonunda hiçbir veri silinmeden AVIGEN STANDART (399 TL/ay) veya AVIGEN GENESIS AI (899 TL/ay) paketleriyle devam imkânı",
@@ -16307,52 +16149,52 @@ const AvigenSystemAuditQA = {
     }
     assert('T25', '5. Ticari Hazırlık & Güvenlik', '90 Gün Deneme, STANDART/GENESIS AI Paketleri, Cihaza Özel Lisans & Anti-Cheat 1-2', commAuditOk, commDetail);
 
-    // T26: 6. Sesli Konuşma / Soru Sorma (STT) & Türkçe Diksiyonlu Sesli Dinleme (TTS) Denetimi
-    let voiceAuditOk = false;
-    let voiceDetail = '';
+    // T26: 6. Özel Yem & Su Rasyonu + Teknik Kalori, Aminoasit, Ca:P ve Suluk Kimyasal Uyum Analiz Motoru Denetimi
+    let rationAuditOk = false;
+    let rationDetail = '';
     try {
       const gAi = typeof AvigenGenesisAI !== 'undefined' ? AvigenGenesisAI : null;
-      const sampleRaw = '💞 **1. Öneri:** ♂ **TUGF26-A-16-03033 (PALA İBO)** × ♀ **TR-20-067372-D** — Uyum: **85/100** • COI: **%3,12** • **100–350 km** • **~1250 m/dk** • **18°C**';
-      const cleanedSpeech = gAi && typeof gAi.cleanTextForTurkishSpeech === 'function'
-        ? gAi.cleanTextForTurkishSpeech(sampleRaw)
-        : '';
-      const chunks = gAi && typeof gAi.splitTextIntoSpeechChunks === 'function'
-        ? gAi.splitTextIntoSpeechChunks(cleanedSpeech, 180)
-        : [];
-      const activeSampleRing = pedigrees[0]?.boxes?.main?.ring || ped0?.boxes?.main?.ring || '03033';
-      const spokenRingAns = gAi && typeof gAi.generateLocalScientificFallbackAnswer === 'function'
-        ? gAi.generateLocalScientificFallbackAnswer(`${activeSampleRing} numaralı kuş kiminle eşleşmeli?`)
-        : '';
-      const hasHomeMicBtn = Boolean(document.getElementById('btnMic_homeGenesisAskInput') || typeof gAi?.toggleVoiceQuestion === 'function');
-      const hasAutoSpeakBtn = Boolean(document.querySelector('[data-genesis-autospeak-btn="1"]') || typeof gAi?.toggleVoiceAutoSpeak === 'function');
+      const sampleDraft = gAi && typeof gAi.createDefaultDraftCustomRation === 'function'
+        ? gAi.createDefaultDraftCustomRation()
+        : null;
+      const techOk = sampleDraft && typeof gAi.analyzeCustomFeedAndWaterRation === 'function'
+        ? gAi.analyzeCustomFeedAndWaterRation(sampleDraft, 10)
+        : null;
+      const clashDraft = sampleDraft ? JSON.parse(JSON.stringify(sampleDraft)) : null;
+      if (clashDraft) {
+        clashDraft.waterPlan.additives = [
+          { id: 'apple_vinegar', dosePerLiter: 5 },
+          { id: 'probiotic_live', dosePerLiter: 2 }
+        ];
+      }
+      const techClash = clashDraft && typeof gAi.analyzeCustomFeedAndWaterRation === 'function'
+        ? gAi.analyzeCustomFeedAndWaterRation(clashDraft, 10)
+        : null;
 
-      voiceAuditOk = Boolean(
+      rationAuditOk = Boolean(
         gAi &&
-        typeof gAi.toggleVoiceQuestion === 'function' &&
-        typeof gAi.onNativeVoiceResult === 'function' &&
-        typeof gAi.speakGenesisText === 'function' &&
-        typeof gAi.stopGenesisSpeech === 'function' &&
-        typeof gAi.toggleSpeakLatestAnswer === 'function' &&
-        cleanedSpeech.includes('Erkek') &&
-        cleanedSpeech.includes('Dişi') &&
-        cleanedSpeech.includes('100 üzerinden 85 puan') &&
-        cleanedSpeech.includes('akrabalık oranı') &&
-        cleanedSpeech.includes('yüzde 3,12') &&
-        cleanedSpeech.includes('100 ila 350 kilometre') &&
-        cleanedSpeech.includes('metre bölü dakika') &&
-        cleanedSpeech.includes('18 derece') &&
-        !cleanedSpeech.includes('-16-') &&
-        chunks.length >= 1 &&
-        chunks.every(c => c.length <= 185) &&
-        spokenRingAns.includes(activeSampleRing) &&
-        hasHomeMicBtn &&
-        hasAutoSpeakBtn
+        Array.isArray(gAi.CUSTOM_SEED_CATALOG) &&
+        gAi.CUSTOM_SEED_CATALOG.length >= 18 &&
+        Array.isArray(gAi.CUSTOM_WATER_CATALOG) &&
+        gAi.CUSTOM_WATER_CATALOG.length >= 8 &&
+        techOk &&
+        techOk.effKcalPer100g > 300 &&
+        techOk.totalKcalPerBird > 100 &&
+        techOk.lysineMgPerBird > 150 &&
+        techOk.methionineMgPerBird > 100 &&
+        techOk.caToPRatio > 0.8 &&
+        techClash &&
+        techClash.waterPhLabel.includes('Asidik') &&
+        techClash.warnings.some(w => w.includes('Suluk Kimyasal Çakışma Uyarısı')) &&
+        !document.getElementById('homeGenesisAskInput') &&
+        !document.getElementById('launcherGenesisAskInput') &&
+        !document.getElementById('geminiPromptInput')
       );
-      voiceDetail = `STT/TTS Motoru • Türkçe Diksiyon ("${cleanedSpeech.slice(0, 72)}...") • Halka No Sesli Eşleşme (${activeSampleRing}) & Mikrofon/Hoparlör Kontrolleri doğrulandı.`;
+      rationDetail = `19 Tohum & 9 Suluk Kütüphanesi • ${techOk?.effKcalPer100g} kcal/100g (${techOk?.totalKcalPerBirdLabel} kcal/kuş) • Lizin/Metiyonin • Ca:P ${techOk?.caToPRatio}:1 & Suluk pH Çakışma Koruması doğrulandı.`;
     } catch (e) {
-      voiceDetail = 'Sesli konuşma/dinleme test hatası: ' + (e.message || e);
+      rationDetail = 'Özel rasyon biyokimya testi hatası: ' + (e.message || e);
     }
-    assert('T26', '6. Sesli Soru & Dinleme', 'GENESIS AI 🎙️ Konuşarak Soru Sorma (STT) & 🔊 Türkçe Diksiyonlu Sesli Yanıt (TTS)', voiceAuditOk, voiceDetail);
+    assert('T26', '6. Özel Yem & Su Biyokimyası', 'Özel Yem & Su Rasyonu Hazırlayıcı, Kalori/Aminoasit/Ca:P & Suluk pH Etkileşim Analizi', rationAuditOk, rationDetail);
 
     // T27: 7. Yetiştirici Saha Pratiği (Toplu Kümes Aşı/Kür Sicili, Yuva Ağız/Bakıcı Takibi, Damızlık Yavru Rozeti, Hızlı Devir & PDF Fotoğraf)
     let breederAuditOk = false;

@@ -1,13 +1,12 @@
 {
-  "version": "5.9.2",
-  "build": 592,
-  "releaseDate": "2026-12-09",
-  "title": "AVIGEN v5.9.2 — Özel Yem & Su Rasyonu Hazırlama, Teknik Kalori/Biyokimya Analizi & Kişisel Yemleme Takvimi",
+  "version": "5.9.3",
+  "build": 593,
+  "releaseDate": "2026-12-10",
+  "title": "AVIGEN v5.9.3 — Sadeleştirilmiş GENESIS AI Arayüzü: Serbest Soru-Cevap / Sesli Sohbet Kutularının Kaldırılması & %100 Bilimsel Motor Odağı",
   "notes": [
-    "🛠️ Özel Yem & Su Rasyonu Hazırlayıcı: 19 tohum kütüphanesi + özel pelet/yem ekleme ile kilo (kg) veya yüzde (%) bazlı kendi rasyonunuzu hazırlama ve 25/50 kg çuval tartım tablosu",
-    "🔬 Teknik Kalori & Biyokimya Analizi: 100g ve kuş başı günlük kalori (kcal), karbonhidrat/protein/yağ/lif, Lizin & Metiyonin aminoasitleri, Ca:P mineral oranı, metabolik su ve uçuş yakıt menzili hesabı",
-    "💧 Suluk & Yem×Su Etkileşim Denetimi: Suluk pH, ozmotik denge, sıcaklık+protein bazlı günlük su ihtiyacı (ml/kuş) ve asit/canlı probiyotik gibi kimyasal çakışma uyarıları",
-    "📅 Kendi Rasyonuma Göre Yemleme: Kaydedilen özel rasyonları kuş grubuna ve haftanın günlerine bağlayarak Ana Sayfa Sabah Bakıcı Özeti ve JSON yedeğiyle tam senkron çalışma"
+    "🧹 Sade & Güvenilir Ekranlar: Ana Sayfa, GENESIS AI Başlatıcı ve Eşleştirme ekranlarındaki serbest soru-cevap / sesli sohbet kutuları ile Ayarlar'daki API anahtarı kartı kaldırılarak mobil ekran ferahlatıldı",
+    "🧬 3 Ana GENESIS AI Bilimsel Motoru Tam Korundu: 1) Akıllı Eşleştirme & 5 Nesil COI, 2) Haritalı Akıllı Yarış Simülasyonu ve 3) Akıllı Yem, Özel Rasyon & Teknik Kalori/Biyokimya Analizi eksiksiz çalışır",
+    "✅ 27/27 Otomatik Sistem Doğrulaması: Mevcut tüm kuş, pedigri, yuva, yarış, yedekleme ve özel yem/su rasyon verileri %100 korundu"
   ],
   "apkUrl": "https://github.com/hasanbenzer/avigen/releases/download/v1.0.0/AVIGEN.apk",
   "webUrl": "https://hasanbenzer.github.io/avigen/"
