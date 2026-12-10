@@ -66,9 +66,13 @@ const AvigenGenesisAI = {
     simDamRef: '',
     simF2PartnerRef: '',
     simTargetGoal: 'balanced', // 'balanced' | 'sprint_speed' | 'long_endurance'
-    nutritionPhase: 'auto_today_smart', // 'auto_today_smart' | 'monthly_full_loft' veya 9 bilimsel dönem/evre
+    nutritionPhase: 'auto_today_smart', // 'auto_today_smart' | 'monthly_full_loft' | 'custom_ration::<id>' veya 9 bilimsel dönem/evre
+    nutritionSubMode: 'standard', // 'standard' | 'custom_builder'
     nutritionGroup: 'ALL', // 'ALL' | 'RACER' | 'BREEDER' | 'YOUNG' | 'CUSTOM'
     nutritionBirdCount: 0,
+    customRations: [],
+    customUserIngredients: [],
+    draftCustomRation: null,
     feedPrices: {
       grainPerKg: 28,      // Tahıl / Mısır / Arpa / Darı (TL/kg)
       legumePerKg: 42,     // Bakliyat / Bezelye / Maş / Fiğ (TL/kg)
@@ -261,6 +265,9 @@ const AvigenGenesisAI = {
       if ((this.state.nutritionGroup || 'ALL') !== 'CUSTOM') {
         this.state.nutritionBirdCount = this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount);
       }
+      if (!Array.isArray(this.state.customRations)) this.state.customRations = [];
+      if (!Array.isArray(this.state.customUserIngredients)) this.state.customUserIngredients = [];
+      this.ensureDraftCustomRationInitialized();
       if (Array.isArray(this.state.smartRaceSelectedBirdRings) && this.state.smartRaceSelectedBirdRings.length > 0 && typeof collectUniqueLoftBirds === 'function') {
         const validSet = new Set(collectUniqueLoftBirds().filter(b => b.isActiveLoftBird).map(b => String(b.ring || '').trim().toUpperCase()));
         this.state.smartRaceSelectedBirdRings = this.state.smartRaceSelectedBirdRings.filter(r => validSet.has(String(r || '').trim().toUpperCase()));
@@ -303,6 +310,9 @@ const AvigenGenesisAI = {
       if ((this.state.nutritionGroup || 'ALL') !== 'CUSTOM') {
         this.state.nutritionBirdCount = this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount);
       }
+      if (!Array.isArray(this.state.customRations)) this.state.customRations = [];
+      if (!Array.isArray(this.state.customUserIngredients)) this.state.customUserIngredients = [];
+      this.ensureDraftCustomRationInitialized();
       if (Array.isArray(this.state.geminiChatHistory)) {
         this.state.geminiChatHistory = this.state.geminiChatHistory.filter(item =>
           !String(item?.answerHtml || '').includes('yukarıdaki raporda listelenmiştir') &&
@@ -6195,36 +6205,55 @@ const AvigenGenesisAI = {
       const youngCount = allLoftBirds.filter(b => b.roleCategory === 'YOUNG').length;
       const curPhase = this.state.nutritionPhase || 'auto_today_smart';
       const curGroup = this.state.nutritionGroup || 'ALL';
+      const curSubMode = this.state.nutritionSubMode === 'custom_builder' ? 'custom_builder' : 'standard';
+      const savedCustomList = Array.isArray(this.state.customRations) ? this.state.customRations : [];
       if (curGroup !== 'CUSTOM' || !this.state.nutritionBirdCount || this.state.nutritionBirdCount < 1) {
         this.state.nutritionBirdCount = this.getEffectiveNutritionBirdCount(curGroup, this.state.nutritionBirdCount);
       }
 
       controlsHtml = `
         <div class="genesis-tool-controls" style="max-width:100%; overflow:hidden;">
-          <div style="margin-bottom:6px;">
-            <label style="font-size:9.5px; font-weight:800; color:#0052cc; display:block; margin-bottom:2px;">🌾 1. Tarih/Durum Bazlı Akıllı Öneri veya Dönemsel Rasyon Evresi Seçin</label>
-            <select id="genesisNutPhase" class="ios-select" style="width:100%; padding:6px 8px; font-size:11px; font-weight:800;" onchange="AvigenGenesisAI.onGenesisSelectionChange()">
-              <optgroup label="🎯 TARİHE, HAVAYA &amp; KUŞLARIN DURUMUNA GÖRE AKILLI ÖNERİ">
-                <option value="auto_today_smart" ${curPhase === 'auto_today_smart' ? 'selected' : ''}>🎯 Otomatik Akıllı Öneri: Bugünün Tarihine &amp; Kuşların Durumuna Göre Yem ve Sıvı</option>
-                <option value="monthly_full_loft" ${curPhase === 'monthly_full_loft' ? 'selected' : ''}>📊 Tam Kümes 1 Aylık (30 Gün) Yem, Sulu Malzeme &amp; Maliyet Hesabı</option>
-              </optgroup>
-              <optgroup label="🏁 YARIŞ DÖNEMİ (HAFTALIK EVRELER &amp; MESAFE)">
-                <option value="race_recovery" ${curPhase === 'race_recovery' ? 'selected' : ''}>🏁 1. Evre: Yarış Dönüşü Toparlanma &amp; Detoks (Pazar–Pazartesi)</option>
-                <option value="race_build" ${curPhase === 'race_build' ? 'selected' : ''}>⚡ 2. Evre: Hafta Ortası Kas Onarımı &amp; Kondisyon (Salı–Çarşamba)</option>
-                <option value="race_loading_sprint" ${curPhase === 'race_loading_sprint' ? 'selected' : ''}>🚀 3. Evre: 100–350 km Sprint/Orta Mesafe Karbonhidrat Yüklemesi (Perş–Cuma)</option>
-                <option value="race_loading_long" ${curPhase === 'race_loading_long' ? 'selected' : ''}>🏔️ 3. Evre: 450–800+ km Uzun Mesafe/Maraton Yağ &amp; Lipit Yüklemesi (Perş–Cuma)</option>
-              </optgroup>
-              <optgroup label="🥚 DAMIZLIK, KULUÇKA &amp; YAVRU BÜYÜTME DÖNEMİ">
-                <option value="breeding_cropmilk" ${curPhase === 'breeding_cropmilk' ? 'selected' : ''}>🥚 Eşleşme, Yumurtlama &amp; İlk 10 Gün Kursak Sütü (Prolaktin Evresi)</option>
-                <option value="breeding_rearing" ${curPhase === 'breeding_rearing' ? 'selected' : ''}>🐣 10–28. Gün İri Yavruya Kusma &amp; Yüksek Protein (%20+ Bakliyat)</option>
-              </optgroup>
-              <optgroup label="🐥 YAVRU, 🪶 TÜY DÖKÜMÜ &amp; ❄️ KIŞ DİNLENME">
-                <option value="young_birds" ${curPhase === 'young_birds' ? 'selected' : ''}>🐥 Yeme Düşen Yavrular (25–90 Günlük İskelet &amp; Kas Gelişimi)</option>
-                <option value="moulting" ${curPhase === 'moulting' ? 'selected' : ''}>🪶 Tüy Dökümü (Moulting • Metiyonin, Keratin &amp; Omega-3 Telek Sentezi)</option>
-                <option value="winter_rest" ${curPhase === 'winter_rest' ? 'selected' : ''}>❄️ Kış &amp; Dinlenme Dönemi (Yağlanma Önleyici Yüksek Lifli Arpa/Çeltik)</option>
-              </optgroup>
-            </select>
+          <!-- ÜST 2 SEKMELİ MOD SEÇİCİ: HAZIR BİLİMSEL RASYONLAR vs ÖZEL YEM & SU RASYONU + TEKNİK ANALİZ -->
+          <div style="display:grid; grid-template-columns:1fr 1.18fr; gap:5px; margin-bottom:7px; background:var(--ios-card-alt); border:1px solid var(--ios-border); border-radius:10px; padding:4px;">
+            <button type="button" class="ios-btn ${curSubMode === 'standard' ? 'ios-btn-primary' : 'ios-btn-outline'}" style="padding:6px 6px; font-size:9.6px; font-weight:900;" onclick="AvigenGenesisAI.switchNutritionSubMode('standard')">
+              📊 Hazır Dönemsel Rasyonlar
+            </button>
+            <button type="button" class="ios-btn ${curSubMode === 'custom_builder' ? 'ios-btn-purple' : 'ios-btn-outline'}" style="padding:6px 6px; font-size:9.6px; font-weight:900;" onclick="AvigenGenesisAI.switchNutritionSubMode('custom_builder')">
+              🛠️ Özel Yem &amp; Su Rasyonu (${savedCustomList.length})
+            </button>
           </div>
+
+          ${curSubMode === 'standard' ? `
+            <div style="margin-bottom:6px;">
+              <label style="font-size:9.5px; font-weight:800; color:#0052cc; display:block; margin-bottom:2px;">🌾 1. Tarih/Durum Bazlı Akıllı Öneri, Kendi Özel Rasyonunuz veya Evre Seçin</label>
+              <select id="genesisNutPhase" class="ios-select" style="width:100%; padding:6px 8px; font-size:11px; font-weight:800;" onchange="AvigenGenesisAI.onGenesisSelectionChange()">
+                ${savedCustomList.length > 0 ? `
+                  <optgroup label="⭐ KENDİ ÖZEL YEM &amp; SU RASYONLARIM">
+                    ${savedCustomList.map(cr => `<option value="custom_ration::${escapeHtml(cr.id)}" ${curPhase === `custom_ration::${cr.id}` ? 'selected' : ''}>⭐ [Özel Rasyon] ${escapeHtml(cr.name)} (${cr.gramsPerBird || 36} gr/kuş${cr.isActiveSchedule ? ' • Aktif Plan' : ''})</option>`).join('')}
+                  </optgroup>
+                ` : ''}
+                <optgroup label="🎯 TARİHE, HAVAYA &amp; KUŞLARIN DURUMUNA GÖRE AKILLI ÖNERİ">
+                  <option value="auto_today_smart" ${curPhase === 'auto_today_smart' ? 'selected' : ''}>🎯 Otomatik Akıllı Öneri: Bugünün Tarihine &amp; Kuşların Durumuna Göre Yem ve Sıvı</option>
+                  <option value="monthly_full_loft" ${curPhase === 'monthly_full_loft' ? 'selected' : ''}>📊 Tam Kümes 1 Aylık (30 Gün) Yem, Sulu Malzeme &amp; Maliyet Hesabı</option>
+                </optgroup>
+                <optgroup label="🏁 YARIŞ DÖNEMİ (HAFTALIK EVRELER &amp; MESAFE)">
+                  <option value="race_recovery" ${curPhase === 'race_recovery' ? 'selected' : ''}>🏁 1. Evre: Yarış Dönüşü Toparlanma &amp; Detoks (Pazar–Pazartesi)</option>
+                  <option value="race_build" ${curPhase === 'race_build' ? 'selected' : ''}>⚡ 2. Evre: Hafta Ortası Kas Onarımı &amp; Kondisyon (Salı–Çarşamba)</option>
+                  <option value="race_loading_sprint" ${curPhase === 'race_loading_sprint' ? 'selected' : ''}>🚀 3. Evre: 100–350 km Sprint/Orta Mesafe Karbonhidrat Yüklemesi (Perş–Cuma)</option>
+                  <option value="race_loading_long" ${curPhase === 'race_loading_long' ? 'selected' : ''}>🏔️ 3. Evre: 450–800+ km Uzun Mesafe/Maraton Yağ &amp; Lipit Yüklemesi (Perş–Cuma)</option>
+                </optgroup>
+                <optgroup label="🥚 DAMIZLIK, KULUÇKA &amp; YAVRU BÜYÜTME DÖNEMİ">
+                  <option value="breeding_cropmilk" ${curPhase === 'breeding_cropmilk' ? 'selected' : ''}>🥚 Eşleşme, Yumurtlama &amp; İlk 10 Gün Kursak Sütü (Prolaktin Evresi)</option>
+                  <option value="breeding_rearing" ${curPhase === 'breeding_rearing' ? 'selected' : ''}>🐣 10–28. Gün İri Yavruya Kusma &amp; Yüksek Protein (%20+ Bakliyat)</option>
+                </optgroup>
+                <optgroup label="🐥 YAVRU, 🪶 TÜY DÖKÜMÜ &amp; ❄️ KIŞ DİNLENME">
+                  <option value="young_birds" ${curPhase === 'young_birds' ? 'selected' : ''}>🐥 Yeme Düşen Yavrular (25–90 Günlük İskelet &amp; Kas Gelişimi)</option>
+                  <option value="moulting" ${curPhase === 'moulting' ? 'selected' : ''}>🪶 Tüy Dökümü (Moulting • Metiyonin, Keratin &amp; Omega-3 Telek Sentezi)</option>
+                  <option value="winter_rest" ${curPhase === 'winter_rest' ? 'selected' : ''}>❄️ Kış &amp; Dinlenme Dönemi (Yağlanma Önleyici Yüksek Lifli Arpa/Çeltik)</option>
+                </optgroup>
+              </select>
+            </div>
+          ` : ''}
 
           <div style="display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,0.8fr) auto; gap:5px; align-items:end;">
             <div style="min-width:0;">
@@ -6241,8 +6270,8 @@ const AvigenGenesisAI = {
               <label style="font-size:9px; font-weight:800;">Kuş Adedi</label>
               <input type="number" id="genesisNutBirdCount" class="ios-input" style="width:100%; padding:5px 7px; font-size:11px; font-weight:900;" min="1" max="2000" value="${this.state.nutritionBirdCount}" oninput="document.getElementById('genesisNutGroup').value='CUSTOM'; AvigenGenesisAI.onGenesisSelectionChange()" />
             </div>
-            <button class="ai-send-btn" style="padding:7px 10px; font-size:10.5px; flex-shrink:0;" onclick="AvigenGenesisAI.triggerAnimatedAnalysis()">
-              🌾 Hesapla
+            <button class="ai-send-btn" style="padding:7px 10px; font-size:10.5px; flex-shrink:0;" onclick="${curSubMode === 'custom_builder' ? 'AvigenGenesisAI.onCustomRationLiveInput(true)' : 'AvigenGenesisAI.triggerAnimatedAnalysis()'}">
+              ${curSubMode === 'custom_builder' ? '🔬 Analiz' : '🌾 Hesapla'}
             </button>
           </div>
         </div>
@@ -7567,9 +7596,13 @@ const AvigenGenesisAI = {
     }
 
     // ------------------------------------------------------------------------
-    // 3. ANA MODÜL: AKILLI YEM RASYONU, 1 AYLIK TÜKETİM & MALİYET MOTORU
+    // 3. ANA MODÜL: AKILLI YEM RASYONU, ÖZEL YEM/SU RASYONU & MALİYET MOTORU
     // ------------------------------------------------------------------------
     if (this.state.activeMode === 'nutrition') {
+      if (this.state.nutritionSubMode === 'custom_builder') {
+        out.innerHTML = this.renderCustomRationBuilderHtml();
+        return;
+      }
       const plan = this.calculateSmartNutritionPlan(
         this.state.nutritionPhase,
         this.state.nutritionGroup,
@@ -7825,6 +7858,20 @@ const AvigenGenesisAI = {
               </div>
             </div>
           </div>
+
+          ${plan.customTechnicalAnalysis ? `
+            <div style="background:linear-gradient(135deg, rgba(124,58,237,0.10), rgba(5,150,105,0.08)); border:1.5px solid #7c3aed; border-radius:10px; padding:8px 10px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:6px;">
+                <span style="font-size:10.8px; font-weight:900; color:#5b21b6;">
+                  🔬 Özel Yem &amp; Su Rasyonu Teknik Kalori ve Biyokimya Özeti
+                </span>
+                <button type="button" class="ios-btn ios-btn-purple" style="padding:3px 8px; font-size:8.8px; font-weight:900;" onclick="AvigenGenesisAI.loadSavedCustomRation('${escapeHtml(plan.customRationId || '')}')">
+                  🛠️ Bu Rasyonu Düzenle →
+                </button>
+              </div>
+              ${this.renderCustomRationAnalysisCardHtml(plan.customTechnicalAnalysis, true)}
+            </div>
+          ` : ''}
 
           ${isMonthlyPrimary ? monthlyAndCostBlockHtml + dailyAndSeedsBlockHtml : dailyAndSeedsBlockHtml + monthlyAndCostBlockHtml}
         </div>
@@ -8511,7 +8558,7 @@ const AvigenGenesisAI = {
         `KÜMESTEKİ EN UYUMLU 3 ÇİFT:\n${topPairsSummary || 'Yeterli boşta aday yok.'}`,
         `AKTİF YARIŞ SİMÜLASYONU ROTASI: ${relName} -> ${loftName} (${sr.distKm} km, ${sr.raceCategoryLabel || ''}) | Hava & Rüzgar: ${z0.tempC}°C, Rüzgar ${z0.windSpeedKmh} km/sa (${z0.windEffectLabel}), Rota Riski: ${sr.overallRiskLevel || 'ORTA RİSK'} (${sr.riskPoints || 0}/100) | Tahmini Filo Dönüş Aralığı: ${sr.fleetReturnEstimate?.likelyWindowClock || '-'}.`,
         `BU YARIŞ İÇİN SEÇİLİ / UYGUN KUŞLAR:\n${topRacersSummary || 'Kayıtlı yarışçı yok.'}`,
-        `BUGÜNÜN AKILLI YEM & SULUK PLANI (${nut.birdCount} Kuş İçin): ${nut.todaySmart?.todayFeedRecommendation || ''} | Suluk: ${nut.todaySmart?.todayLiquidRecommendation || ''} | 1 Aylık Toplam Tüketim (${nut.birdCount} Kuş): ${nut.monthly?.totalFeedKgLabel || '0'} kg (${nut.cost?.totalMonthlyTlLabel || '0'} TL/ay).`
+        `BUGÜNÜN AKILLI YEM & SULUK PLANI (${nut.birdCount} Kuş İçin): ${nut.todaySmart?.todayFeedRecommendation || ''} | Suluk: ${nut.todaySmart?.todayLiquidRecommendation || ''} | 1 Aylık Toplam Tüketim (${nut.birdCount} Kuş): ${nut.monthly?.totalFeedKgLabel || '0'} kg (${nut.cost?.totalMonthlyTlLabel || '0'} TL/ay).${nut.customTechnicalAnalysis ? ` | ÖZEL RASYON TEKNİK ANALİZİ (${nut.customTechnicalAnalysis.rationName}): ${nut.customTechnicalAnalysis.effKcalPer100g} kcal/100g, Kuş Başı ${nut.customTechnicalAnalysis.totalKcalPerBirdLabel} kcal/gün (%${nut.customTechnicalAnalysis.energyCoveragePct} ihtiyaç karşılama), Karbonhidrat %${nut.customTechnicalAnalysis.carbPct}, Ham Protein %${nut.customTechnicalAnalysis.protPct}, Ham Yağ %${nut.customTechnicalAnalysis.fatPct}, Lif %${nut.customTechnicalAnalysis.fiberPct}, Lizin ${nut.customTechnicalAnalysis.lysineMgPerBird} mg, Metiyonin ${nut.customTechnicalAnalysis.methionineMgPerBird} mg, Ca:P ${nut.customTechnicalAnalysis.caToPRatio}:1, Su İhtiyacı ${nut.customTechnicalAnalysis.waterMlPerBird} ml/kuş (${nut.customTechnicalAnalysis.waterPhLabel}).` : ''}`
       ].join('\n\n');
     } catch (e) {
       return 'Kümes verileri yüklendi.';
@@ -8768,9 +8815,24 @@ const AvigenGenesisAI = {
         ].join('\n');
       }
 
-      // 11. YEM, SULUK, GRAMAJ VEYA AYLIK MALİYET SORULARI:
-      if (topicKey === 'nutrition_advice' || qLower.includes('yem') || qLower.includes('suluk') || qLower.includes('beslen') || qLower.includes('maliyet') || qLower.includes('gram') || qLower.includes('çuval') || qLower.includes('su')) {
+      // 11. YEM, SULUK, RASYON, KALORİ, PROTEİN, GRAMAJ VEYA AYLIK MALİYET SORULARI:
+      if (topicKey === 'nutrition_advice' || qLower.includes('yem') || qLower.includes('suluk') || qLower.includes('rasyon') || qLower.includes('rasyo') || qLower.includes('kalori') || qLower.includes('kcal') || qLower.includes('protein') || qLower.includes('aminoasit') || qLower.includes('elektrolit') || qLower.includes('beslen') || qLower.includes('maliyet') || qLower.includes('gram') || qLower.includes('çuval') || qLower.includes('su')) {
         const nut = getNut();
+        const activeOrDraftCustom = nut.customTechnicalAnalysis || (
+          (qLower.includes('rasyon') || qLower.includes('rasyo') || qLower.includes('kalori') || qLower.includes('kcal')) && this.state.draftCustomRation
+            ? this.analyzeCustomFeedAndWaterRation(this.state.draftCustomRation, nut.birdCount || activeBirds.length || 1)
+            : null
+        );
+        if (activeOrDraftCustom) {
+          const ct = activeOrDraftCustom;
+          return [
+            `**🔬 Özel Yem & Su Rasyonu Teknik Biyokimya ve Kalori Analizi: ${ct.rationName} (${ct.score}/100 Uyum)**`,
+            `- **Kalori & Enerji Bilançosu:** **${ct.effKcalPer100g} kcal/100g** • Kuş başı **${ct.gramsPerBird} gr/gün** porsiyonda günlük **${ct.totalKcalPerBirdLabel} kcal/kuş** enerji sağlar (${ct.weatherTemp}°C canlı havada ihtiyacın **%${ct.energyCoveragePct}**'i • Yakıt menzili: **~${ct.estFlightFuelHours} saat / ~${ct.estFlightRangeKm} km**).`,
+            `- **Makro & Mikro Besin Profili:** Karbonhidrat **%${ct.carbPct}** (${ct.carbGrPerBird} gr) • Ham Protein **%${ct.protPct}** (${ct.protGrPerBird} gr) • Ham Yağ **%${ct.fatPct}** (${ct.fatGrPerBird} gr) • Lif **%${ct.fiberPct}** • Lizin **${ct.lysineMgPerBird} mg** • Metiyonin **${ct.methionineMgPerBird} mg** • Mineral **Ca:P = ${ct.caToPRatio}:1**.`,
+            `- **Su & Suluk Hidrasyon Analizi:** Günlük su ihtiyacı **${ct.waterMlPerBird} ml/kuş** (Toplam **${ct.totalLoftWaterLitersDay} Lt/gün**) • Hücresel metabolik su: **+${ct.metabolicWaterMl} ml/kuş** • Suluk durumu: **${ct.waterPhLabel} (${ct.osmoticLabel})** — **${ct.waterSummaryLine}**.`,
+            `- **Öğün & Maliyet (${ct.birdCount} Kuş):** Sabah **${ct.morningLoftGrams} gr** (%${ct.morningPct})${ct.noonPct > 0 ? ` • Öğle **${ct.noonLoftGrams} gr** (%${ct.noonPct})` : ''} • Akşam **${ct.eveningLoftGrams} gr** (%${ct.eveningPct}) | 1 kg: **${ct.costPerKgTl} TL** • 25 kg Çuval: **${ct.sack25KgTl} TL** • Aylık: **${ct.monthlyLoftKg} kg (${ct.monthlyFeedCostTl} TL/ay)**.${ct.warnings.length ? `\n- **⚠️ Teknik Not:** ${ct.warnings[0]}` : ''}`
+          ].join('\n');
+        }
         return [
           `**🌾 Bugünün Bilimsel Yem & Suluk Reçetesi (${nut.todaySmart?.dateLabel || 'Bugün'})**`,
           `- **Günlük Gramaj & Öğün Dağılımı:** ${nut.todaySmart?.todayFeedRecommendation || ''}`,
@@ -9623,19 +9685,50 @@ const AvigenGenesisAI = {
       }
     };
 
-    const resolvedKey = phaseKey === 'auto_today_smart' ? autoDetectedPhaseKey : phaseKey;
+    // Kullanıcının özel rasyonu seçiliyse veya "auto_today_smart" modunda bugüne/gruba atanmış aktif özel rasyonu varsa onu da PHASES tablosuna dahil et
+    let activeCustomRationObj = null;
+    if (String(phaseKey || '').startsWith('custom_ration::')) {
+      const crId = String(phaseKey).split('::')[1];
+      activeCustomRationObj = (this.state.customRations || []).find(r => r.id === crId) || null;
+    } else if (phaseKey === 'auto_today_smart') {
+      activeCustomRationObj = this.getActiveCustomRationForDay(dayOfWeek, groupKey);
+    }
+
+    let customTechReport = null;
+    if (activeCustomRationObj) {
+      const converted = this.convertCustomRationToPhaseDefinition(activeCustomRationObj, birdCount);
+      if (converted && converted.phaseDef) {
+        PHASES[`custom_ration::${activeCustomRationObj.id}`] = converted.phaseDef;
+        customTechReport = converted.techAnalysis;
+        if (converted.customLiquidSummary) {
+          todayLiquidRecommendation = converted.customLiquidSummary;
+        }
+      }
+    }
+
+    const resolvedKey = activeCustomRationObj && PHASES[`custom_ration::${activeCustomRationObj.id}`]
+      ? `custom_ration::${activeCustomRationObj.id}`
+      : (phaseKey === 'auto_today_smart' ? autoDetectedPhaseKey : phaseKey);
     const base = PHASES[resolvedKey] || PHASES.monthly_full_loft || PHASES.race_loading_long;
-    const phaseTitleDisplay = phaseKey === 'auto_today_smart'
-      ? `🎯 Tarih & Durum Bazlı Akıllı Reçete: ${base.title}`
-      : base.title;
+    const phaseTitleDisplay = activeCustomRationObj
+      ? `⭐ Özel Rasyon: ${base.title}`
+      : (phaseKey === 'auto_today_smart'
+        ? `🎯 Tarih & Durum Bazlı Akıllı Reçete: ${base.title}`
+        : base.title);
     const seeds = base.seeds.map(s => ({ ...s }));
     const macros = { ...base.macros };
     let gramsPerBird = base.gramsPerBird;
     let kcalPer100g = base.kcalPer100g;
     let weatherAdjustmentNote = '';
 
-    // CANLI HAVA DURUMU (AvigenLiveWeather) ENTEGRASYONU İLE DİNAMİK RASYON UYARLAMASI
-    if (isColdWeather) {
+    // CANLI HAVA DURUMU (AvigenLiveWeather) ENTEGRASYONU İLE DİNAMİK RASYON UYARLAMASI (Özel rasyonda kullanıcının kendi gramajı korunur, yalnızca hava tavsiyesi gösterilir)
+    if (activeCustomRationObj) {
+      weatherAdjustmentNote = isColdWeather
+        ? `Soğuk hava (${temp}°C): Özel rasyonunuzdaki ${gramsPerBird} gr/kuş (${customTechReport ? customTechReport.totalKcalPerBirdLabel + ' kcal/kuş' : kcalPer100g + ' kcal/100g'}) porsiyon korundu; gece soğuğunda +2-3 gr/kuş ek mısır/yağlı tohum verebilirsiniz.`
+        : (isHotWeather
+          ? `Sıcak hava (${temp}°C): Özel rasyonunuzdaki porsiyon korundu; su tüketimi ~${customTechReport ? customTechReport.waterMlPerBird : 75} ml/kuş seviyesine çıkacağı için suluğu günde 2 kez tazeleyin.`
+          : `Canlı hava (${temp}°C, %${wState.hum} nem): Kendi özel yem ve su rasyonunuz birebir uygulandı.`);
+    } else if (isColdWeather) {
       gramsPerBird += 3;
       kcalPer100g += 18;
       macros.fat = Math.min(25, macros.fat + 2);
@@ -9725,7 +9818,9 @@ const AvigenGenesisAI = {
       liquidsMonthly: Number(this.state.feedPrices?.liquidsMonthly ?? 450)
     };
 
-    const feedMonthlyTl = (grainMonthlyKg * prices.grainPerKg) + (legumeMonthlyKg * prices.legumePerKg) + (oilSeedMonthlyKg * prices.oilSeedPerKg);
+    const feedMonthlyTl = customTechReport && customTechReport.costPerKgTl > 0
+      ? (totalMonthlyFeedKg * customTechReport.costPerKgTl)
+      : ((grainMonthlyKg * prices.grainPerKg) + (legumeMonthlyKg * prices.legumePerKg) + (oilSeedMonthlyKg * prices.oilSeedPerKg));
     const gritMonthlyTl = gritMonthlyKg * prices.gritPerKg;
     const liquidsMonthlyTl = prices.liquidsMonthly;
     const totalMonthlyTl = feedMonthlyTl + gritMonthlyTl + liquidsMonthlyTl;
@@ -9801,7 +9896,1308 @@ const AvigenGenesisAI = {
         perBirdDailyTlLabel: fmtTl(perBirdDailyTl, 2),
         avgFeedPerKgTlLabel: fmtTl(avgFeedPerKgTl, 1),
         sack25KgPriceTlLabel: fmtTl(sack25KgPriceTl, 0)
+      },
+      customRationId: activeCustomRationObj ? activeCustomRationObj.id : null,
+      customTechnicalAnalysis: customTechReport
+    };
+  },
+
+  // ==========================================================================
+  // ÖZEL YEM & SU RASYONU HAZIRLAMA VE TEKNİK BİYOKİMYASAL / KALORİ ANALİZ MOTORU
+  // ==========================================================================
+  CUSTOM_SEED_CATALOG: [
+    { id: 'corn_yellow', name: 'Sarı Cin Mısırı (Popcorn)', icon: '🌽', feedType: 'grain', kcal: 362, carb: 71.0, protein: 9.5, fat: 4.3, fiber: 2.4, lysine: 0.27, methionine: 0.38, caMg: 8, pMg: 270, omega3: 1, digestPct: 90, cropHours: 3.8, defaultPriceTl: 28, color: '#0066ff', benefit: 'Yüksek sindirilebilir glikojen ve kas enerjisi baz tahılı.' },
+    { id: 'corn_red', name: 'Bordo / Kırmızı Cin Mısırı', icon: '🔴', feedType: 'grain', kcal: 368, carb: 70.0, protein: 10.0, fat: 4.8, fiber: 2.5, lysine: 0.29, methionine: 0.40, caMg: 9, pMg: 280, omega3: 1, digestPct: 90, cropHours: 3.8, defaultPriceTl: 34, color: '#dc2626', benefit: 'Karotenoid ve antioksidan zenginliği yüksek patlayıcı yarış enerjisi.' },
+    { id: 'wheat', name: 'Buğday', icon: '🌾', feedType: 'grain', kcal: 332, carb: 69.0, protein: 12.2, fat: 1.9, fiber: 2.7, lysine: 0.34, methionine: 0.42, caMg: 34, pMg: 340, omega3: 1, digestPct: 88, cropHours: 3.5, defaultPriceTl: 24, color: '#0284c7', benefit: 'Hızlı sindirilen bazal karbonhidrat ve B grubu vitamin kaynağı.' },
+    { id: 'barley_hulled', name: 'Kavuzsuz / Dolgun Arpa', icon: '🌾', feedType: 'grain', kcal: 308, carb: 64.0, protein: 10.8, fat: 1.8, fiber: 5.4, lysine: 0.38, methionine: 0.39, caMg: 32, pMg: 295, omega3: 1, digestPct: 83, cropHours: 3.4, defaultPriceTl: 23, color: '#059669', benefit: 'Karaciğeri dinlendirir, iç yağlanmayı önler, yarış ertesi detoks sağlar.' },
+    { id: 'paddy_rice', name: 'Çeltik (Kabuklu Pirinç)', icon: '🍚', feedType: 'grain', kcal: 292, carb: 58.0, protein: 8.2, fat: 2.0, fiber: 9.2, lysine: 0.30, methionine: 0.34, caMg: 28, pMg: 260, omega3: 1, digestPct: 81, cropHours: 3.3, defaultPriceTl: 30, color: '#10b981', benefit: 'Bağırsak mukozasını korur, sulu dışkıyı keser, prebiyotik lif sağlar.' },
+    { id: 'oat_groats', name: 'Kabuksuz İç Yulaf', icon: '🌾', feedType: 'grain', kcal: 378, carb: 62.0, protein: 14.5, fat: 7.2, fiber: 2.8, lysine: 0.56, methionine: 0.52, caMg: 52, pMg: 410, omega3: 2, digestPct: 91, cropHours: 3.2, defaultPriceTl: 38, color: '#0ea5e9', benefit: 'Kursakta ağırlık yapmadan yüksek enerji ve kolay sindirilen yağ verir.' },
+    { id: 'dari_white', name: 'Beyaz Dari (Akdarı / Milo)', icon: '⚪', feedType: 'grain', kcal: 340, carb: 71.0, protein: 10.6, fat: 3.1, fiber: 2.2, lysine: 0.25, methionine: 0.36, caMg: 18, pMg: 285, omega3: 1, digestPct: 90, cropHours: 3.3, defaultPriceTl: 32, color: '#2563eb', benefit: 'Susuzluk yapmayan, taninsiz, hızlı glikojen dolduran temel yarış tahılı.' },
+    { id: 'dari_red', name: 'Kırmızı / Sarı Darı (Sorgum)', icon: '🟠', feedType: 'grain', kcal: 335, carb: 69.0, protein: 11.0, fat: 3.2, fiber: 2.6, lysine: 0.26, methionine: 0.37, caMg: 22, pMg: 290, omega3: 1, digestPct: 88, cropHours: 3.4, defaultPriceTl: 30, color: '#ea580c', benefit: 'Yavruların ve damızlıkların kolay yuttuğu dengeli enerji tohumu.' },
+    { id: 'canary_seed', name: 'Kanarya Yemi (Aspur)', icon: '🐤', feedType: 'grain', kcal: 354, carb: 56.0, protein: 15.8, fat: 6.2, fiber: 6.0, lysine: 0.42, methionine: 0.58, caMg: 48, pMg: 360, omega3: 2, digestPct: 87, cropHours: 3.1, defaultPriceTl: 48, color: '#ca8a04', benefit: 'Sepetleme ve kursak sütü dönemi için yüksek triptofan ve ince enerji.' },
+    { id: 'pea_mix', name: 'Yeşil / Sarı Bezelye', icon: '🟢', feedType: 'legume', kcal: 324, carb: 54.0, protein: 22.5, fat: 1.6, fiber: 5.8, lysine: 1.62, methionine: 0.48, caMg: 62, pMg: 385, omega3: 1, digestPct: 82, cropHours: 5.4, defaultPriceTl: 42, color: '#7c3aed', benefit: 'Göğüs kası (Pectoralis) onarımı ve yavru büyümesi için temel Lizin kaynağı.' },
+    { id: 'mung_bean', name: 'Maş Fasulyesi', icon: '🫘', feedType: 'legume', kcal: 330, carb: 57.0, protein: 23.8, fat: 1.3, fiber: 5.2, lysine: 1.68, methionine: 0.52, caMg: 75, pMg: 370, omega3: 1, digestPct: 86, cropHours: 4.6, defaultPriceTl: 54, color: '#6d28d9', benefit: 'En kolay sindirilen yüksek biyoyararlanımlı bakliyat ve kursak sütü proteini.' },
+    { id: 'vetch_maple', name: 'Fiğ / Burçak / Maple Bezelye', icon: '🌱', feedType: 'legume', kcal: 318, carb: 51.0, protein: 25.4, fat: 1.7, fiber: 6.2, lysine: 1.70, methionine: 0.55, caMg: 82, pMg: 400, omega3: 1, digestPct: 80, cropHours: 5.7, defaultPriceTl: 44, color: '#8b5cf6', benefit: 'Damızlık ve tüy döneminde yoğun aminoasit ve kas hacmi sağlar.' },
+    { id: 'lentil', name: 'Mercimek (Kırmızı / Yeşil)', icon: '🟤', feedType: 'legume', kcal: 336, carb: 58.0, protein: 24.6, fat: 1.2, fiber: 4.5, lysine: 1.72, methionine: 0.50, caMg: 56, pMg: 390, omega3: 1, digestPct: 86, cropHours: 4.5, defaultPriceTl: 46, color: '#9333ea', benefit: 'Demir ve bitkisel protein açısından zengin, yavruya kolay kusulan bakliyat.' },
+    { id: 'safflower', name: 'Aspir Tohumu (Kardi)', icon: '🌻', feedType: 'oilSeed', kcal: 455, carb: 34.0, protein: 16.2, fat: 28.5, fiber: 13.5, lysine: 0.52, methionine: 0.56, caMg: 78, pMg: 460, omega3: 4, digestPct: 82, cropHours: 4.8, defaultPriceTl: 52, color: '#d97706', benefit: 'Uzun uçuş yakıtı (linoleik yağ asidi) ve parlak tüy yapısının ana yağ tohumu.' },
+    { id: 'sunflower_peeled', name: 'Soyulmuş Ayçekirdeği İçi', icon: '🌻', feedType: 'oilSeed', kcal: 584, carb: 20.0, protein: 21.0, fat: 51.5, fiber: 4.2, lysine: 0.88, methionine: 0.85, caMg: 78, pMg: 660, omega3: 4, digestPct: 92, cropHours: 4.5, defaultPriceTl: 78, color: '#f59e0b', benefit: 'Kabuksuz saf lipit yakıtı; E vitamini ve maraton enerjisi deposu.' },
+    { id: 'hemp', name: 'Kenevir Tohumu', icon: '🌿', feedType: 'oilSeed', kcal: 495, carb: 24.0, protein: 23.5, fat: 33.0, fiber: 12.0, lysine: 0.95, methionine: 0.92, caMg: 70, pMg: 750, omega3: 8, digestPct: 86, cropHours: 4.4, defaultPriceTl: 75, color: '#059669', benefit: 'Omega-3/6 dengesi, form yükseltici, eve dönüş motivasyonu ve telek kalitesi.' },
+    { id: 'flax_linseed', name: 'Keten Tohumu', icon: '🌿', feedType: 'oilSeed', kcal: 510, carb: 28.0, protein: 18.5, fat: 39.0, fiber: 10.5, lysine: 0.76, methionine: 0.74, caMg: 250, pMg: 640, omega3: 10, digestPct: 84, cropHours: 4.6, defaultPriceTl: 55, color: '#0d9488', benefit: 'En yüksek bitkisel Omega-3 (ALA) kaynağı; tüy dökümünde ipeksi telek yapar.' },
+    { id: 'canola_rape', name: 'Kanola / Kolza Tohumu', icon: '🌱', feedType: 'oilSeed', kcal: 525, carb: 22.0, protein: 20.0, fat: 42.0, fiber: 8.5, lysine: 1.12, methionine: 0.82, caMg: 400, pMg: 680, omega3: 7, digestPct: 86, cropHours: 4.3, defaultPriceTl: 58, color: '#16a34a', benefit: 'Yüksek kalorili küçük yağlı tohum; kükürtlü aminoasit ve enerji desteği.' },
+    { id: 'peanut_raw', name: 'Tuzsuz Çiğ Yer Fıstığı (Kırık)', icon: '🥜', feedType: 'oilSeed', kcal: 570, carb: 16.0, protein: 25.8, fat: 49.2, fiber: 4.8, lysine: 0.92, methionine: 0.64, caMg: 92, pMg: 376, omega3: 3, digestPct: 91, cropHours: 5.8, defaultPriceTl: 115, color: '#b45309', benefit: '450–800+ km maraton yarışlarında en konsantre trigliserid ve metabolik su kaynağı.' }
+  ],
+
+  CUSTOM_WATER_CATALOG: [
+    { id: 'pure_water', name: 'Saf Klorsuz İçme Suyu', icon: '💧', unit: 'bazal', defaultDose: 0, kcalPerUnit: 0, phEffect: 0, isAcid: false, isLiveBacteria: false, desc: 'Doğal nötr pH (~7.0) bazal hidrasyon.' },
+    { id: 'electrolyte', name: 'Elektrolit & İzotonik Mineral (Na/K/Mg)', icon: '⚡', unit: 'ml/Lt', defaultDose: 2, kcalPerUnit: 0, phEffect: 0.1, isAcid: false, isLiveBacteria: false, desc: 'Hücre içi ozmotik sıvı dengesi, yarış dönüşü ve sıcak hava dehidrasyon kalkanı.' },
+    { id: 'dextrose_honey', name: 'Dekstroz / Glikoz / Doğal Bal', icon: '🍯', unit: 'gr/Lt', defaultDose: 5, kcalPerUnit: 3.8, phEffect: -0.1, isAcid: false, isLiveBacteria: false, desc: 'Uçuş dönüşü ilk 2 saatte hızlı kas/karaciğer glikojen dolumu (+3.8 kcal/gr).' },
+    { id: 'apple_vinegar', name: 'Doğal Elma Sirkesi / Organik Asit', icon: '🍎', unit: 'ml/Lt', defaultDose: 5, kcalPerUnit: 0.2, phEffect: -2.1, isAcid: true, isLiveBacteria: false, desc: 'Suluk pH\'ını ~4.7–5.1 aralığına indirerek Trichomonas ve Salmonella/E.coli baskılar.' },
+    { id: 'probiotic_live', name: 'Canlı Sıvı / Toz Probiyotik', icon: '🦠', unit: 'ml/Lt', defaultDose: 2, kcalPerUnit: 0, phEffect: -0.2, isAcid: false, isLiveBacteria: true, desc: 'Yararlı bağırsak florasını (Lactobacillus) yeniler, yem sindirim verimini artırır.' },
+    { id: 'amino_b_meth', name: 'Aminoasit + B-Kompleks + Metiyonin (Sedochol)', icon: '🧬', unit: 'ml/Lt', defaultDose: 3, kcalPerUnit: 0.8, phEffect: -0.1, isAcid: false, isLiveBacteria: false, lysineMgPerUnit: 12, methMgPerUnit: 16, desc: 'Karaciğer yağlanmasını çözer, kas onarımı ve telek keratin sentezini hızlandırır.' },
+    { id: 'lcarnitine_esel', name: 'L-Karnitin + E Vitamini + Selenyum', icon: '🔥', unit: 'ml/Lt', defaultDose: 2, kcalPerUnit: 0, phEffect: 0, isAcid: false, isLiveBacteria: false, desc: 'Yağ asitlerini kas mitokondrisine taşır, uçuşta kanat tutulmasını (myopati) önler.' },
+    { id: 'calcium_d3', name: 'Sıvı Kalsiyum + Vitamin D3', icon: '🦴', unit: 'ml/Lt', defaultDose: 4, kcalPerUnit: 0, phEffect: 0.2, isAcid: false, isLiveBacteria: false, caMgPerUnit: 22, desc: 'Tahıl yemlerin düşük Ca:P oranını dengeler, yumurta kabuğu ve kemik yapısını korur.' },
+    { id: 'herbal_tea', name: 'Sarımsak – Kekik – Solunum Çayı', icon: '🌿', unit: 'ml/Lt', defaultDose: 5, kcalPerUnit: 0, phEffect: -0.3, isAcid: false, isLiveBacteria: false, desc: 'Üst solunum yolları mukozasını açar ve doğal bağışıklık desteği sağlar.' }
+  ],
+
+  CUSTOM_RATION_TARGETS: {
+    race_balanced: { label: '🏁 Dengeli Yarış & Antrenman', idealKcal100: [335, 368], idealKcalPerBird: 132, prot: [13.0, 16.8], fat: [5.5, 11.5], carb: [56, 66], fiber: [3.0, 6.5], minLysineMg: 220, minMethMg: 145 },
+    race_sprint:   { label: '🚀 100–350 km Sprint / Hız Yükleme', idealKcal100: [350, 382], idealKcalPerBird: 142, prot: [11.5, 15.0], fat: [7.0, 14.0], carb: [60, 70], fiber: [2.5, 5.5], minLysineMg: 190, minMethMg: 140 },
+    race_long:     { label: '🏔️ 450–800+ km Uzun Mesafe / Maraton Yükleme', idealKcal100: [375, 435], idealKcalPerBird: 168, prot: [13.5, 17.5], fat: [13.0, 24.0], carb: [45, 60], fiber: [3.5, 7.5], minLysineMg: 240, minMethMg: 165 },
+    breeding_egg:  { label: '🥚 Damızlık Eşleşme & Kursak Sütü (0–10. Gün)', idealKcal100: [340, 372], idealKcalPerBird: 148, prot: [16.5, 20.5], fat: [7.0, 13.5], carb: [50, 60], fiber: [3.5, 7.0], minLysineMg: 340, minMethMg: 185 },
+    breeding_chick:{ label: '🐣 İri Yavru Büyütme (10–28. Gün Yüksek Protein)', idealKcal100: [338, 375], idealKcalPerBird: 178, prot: [18.5, 23.5], fat: [6.0, 12.5], carb: [48, 58], fiber: [4.0, 7.5], minLysineMg: 440, minMethMg: 215 },
+    young_growth:  { label: '🐥 Yeme Düşen Genç Kuş (25–90 Gün)', idealKcal100: [332, 365], idealKcalPerBird: 128, prot: [15.5, 19.5], fat: [5.5, 11.0], carb: [53, 63], fiber: [3.5, 7.0], minLysineMg: 310, minMethMg: 165 },
+    moulting:      { label: '🪶 Tüy Dökümü (Moulting • Keratin & Omega-3)', idealKcal100: [350, 388], idealKcalPerBird: 145, prot: [15.5, 19.5], fat: [10.0, 17.5], carb: [48, 58], fiber: [4.0, 8.0], minLysineMg: 300, minMethMg: 210 },
+    winter_rest:   { label: '❄️ Kış & Dinlenme (Yağlanma Önleyici Diyet)', idealKcal100: [298, 332], idealKcalPerBird: 108, prot: [10.0, 13.5], fat: [3.0, 7.0], carb: [60, 70], fiber: [4.8, 9.0], minLysineMg: 160, minMethMg: 120 }
+  },
+
+  getAllAvailableSeedCatalog() {
+    const userSeeds = Array.isArray(this.state.customUserIngredients) ? this.state.customUserIngredients : [];
+    return [...this.CUSTOM_SEED_CATALOG, ...userSeeds];
+  },
+
+  getSeedMetaById(seedId) {
+    return this.getAllAvailableSeedCatalog().find(s => s.id === seedId) || null;
+  },
+
+  createDefaultDraftCustomRation() {
+    return {
+      id: '',
+      name: 'Kendi Özel Kümes Rasyonum',
+      targetGoal: 'race_balanced',
+      inputUnit: 'kg',
+      gramsPerBird: 36,
+      mealSplitCode: '40_0_60',
+      morningRatioPct: 40,
+      noonRatioPct: 0,
+      assignedGroup: 'ALL',
+      assignedDays: [0, 1, 2, 3, 4, 5, 6],
+      isActiveSchedule: true,
+      items: [
+        { seedId: 'corn_yellow', amount: 7, priceTl: 28 },
+        { seedId: 'dari_white', amount: 4.5, priceTl: 32 },
+        { seedId: 'wheat', amount: 3.5, priceTl: 24 },
+        { seedId: 'barley_hulled', amount: 3, priceTl: 23 },
+        { seedId: 'pea_mix', amount: 4, priceTl: 42 },
+        { seedId: 'safflower', amount: 2, priceTl: 52 },
+        { seedId: 'hemp', amount: 1, priceTl: 75 }
+      ],
+      waterPlan: {
+        drinkerLiters: 3,
+        waterTempMode: 'room',
+        additives: [
+          { id: 'electrolyte', dosePerLiter: 2 }
+        ],
+        customWaterNote: '',
+        feedTopOilMlPerKg: 0,
+        feedTopPowderGrPerKg: 0,
+        gritAvailable: true
       }
     };
+  },
+
+  ensureDraftCustomRationInitialized() {
+    if (!this.state.draftCustomRation || typeof this.state.draftCustomRation !== 'object' || !Array.isArray(this.state.draftCustomRation.items)) {
+      this.state.draftCustomRation = this.createDefaultDraftCustomRation();
+    }
+    if (!this.state.draftCustomRation.waterPlan) {
+      this.state.draftCustomRation.waterPlan = this.createDefaultDraftCustomRation().waterPlan;
+    }
+    if (!Array.isArray(this.state.draftCustomRation.assignedDays)) {
+      this.state.draftCustomRation.assignedDays = [0, 1, 2, 3, 4, 5, 6];
+    }
+  },
+
+  switchNutritionSubMode(subMode) {
+    this.ensureDraftCustomRationInitialized();
+    this.state.nutritionSubMode = subMode === 'custom_builder' ? 'custom_builder' : 'standard';
+    this.saveState();
+    this.renderGenesisModuleUI();
+  },
+
+  analyzeCustomFeedAndWaterRation(rationInput, birdCountInput) {
+    const r = rationInput || this.state.draftCustomRation || this.createDefaultDraftCustomRation();
+    const birdCount = Math.max(1, parseInt(birdCountInput, 10) || this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount));
+    const targetKey = this.CUSTOM_RATION_TARGETS[r.targetGoal] ? r.targetGoal : 'race_balanced';
+    const bench = this.CUSTOM_RATION_TARGETS[targetKey];
+    const gramsPerBird = Math.max(15, Math.min(80, Number(r.gramsPerBird) || 36));
+    const morningPct = Math.max(0, Math.min(100, Number(r.morningRatioPct ?? 40)));
+    const noonPct = Math.max(0, Math.min(100 - morningPct, Number(r.noonRatioPct ?? 0)));
+    const eveningPct = Math.max(0, 100 - morningPct - noonPct);
+
+    const wState = (typeof AvigenLiveWeather !== 'undefined' && AvigenLiveWeather.state)
+      ? AvigenLiveWeather.state
+      : { cityName: 'Türkiye', temp: 18, hum: 55, windSpeedKmh: 12 };
+    const temp = Number(wState.temp ?? 18);
+
+    const validItems = (r.items || [])
+      .map(it => {
+        const meta = this.getSeedMetaById(it.seedId);
+        const amt = Math.max(0, parseFloat(it.amount) || 0);
+        const priceTl = Math.max(0, parseFloat(it.priceTl ?? meta?.defaultPriceTl ?? 30) || 0);
+        return meta ? { ...it, amount: amt, priceTl, meta } : null;
+      })
+      .filter(Boolean);
+
+    const totalAmount = validItems.reduce((acc, it) => acc + it.amount, 0);
+
+    let feedKcal100 = 0;
+    let carbPct = 0;
+    let protPct = 0;
+    let fatPct = 0;
+    let fiberPct = 0;
+    let lysine100 = 0;
+    let meth100 = 0;
+    let caMg100 = 0;
+    let pMg100 = 0;
+    let omega3Idx = 0;
+    let digestPct = 0;
+    let cropHours = 0;
+    let seedCostPerKgTl = 0;
+
+    const normalizedSeeds = validItems.map(it => {
+      const sharePct = totalAmount > 0 ? (it.amount / totalAmount) * 100 : 0;
+      const w = sharePct / 100;
+      const m = it.meta;
+      feedKcal100 += (m.kcal || 335) * w;
+      carbPct += (m.carb || 60) * w;
+      protPct += (m.protein || 12) * w;
+      fatPct += (m.fat || 3) * w;
+      fiberPct += (m.fiber || 3) * w;
+      lysine100 += (m.lysine || 0.35) * w;
+      meth100 += (m.methionine || 0.38) * w;
+      caMg100 += (m.caMg || 30) * w;
+      pMg100 += (m.pMg || 300) * w;
+      omega3Idx += (m.omega3 || 1) * w;
+      digestPct += (m.digestPct || 86) * w;
+      cropHours += (m.cropHours || 3.8) * w;
+      seedCostPerKgTl += it.priceTl * w;
+
+      return {
+        seedId: it.seedId,
+        name: m.name,
+        icon: m.icon || '🌾',
+        feedType: m.feedType || 'grain',
+        color: m.color || '#0066ff',
+        benefit: m.benefit || 'Özel rasyon bileşeni.',
+        rawAmount: it.amount,
+        priceTl: it.priceTl,
+        sharePct: Number(sharePct.toFixed(1)),
+        kgIn25Sack: Number(((sharePct / 100) * 25).toFixed(2)),
+        kgIn50Barrel: Number(((sharePct / 100) * 50).toFixed(2)),
+        grPerBirdDay: Number(((sharePct / 100) * gramsPerBird).toFixed(1))
+      };
+    });
+
+    // Yem üstü yağ ve bira mayası/protein tozu katkıları
+    const wp = r.waterPlan || {};
+    const topOilMlPerKg = Math.max(0, parseFloat(wp.feedTopOilMlPerKg) || 0);
+    const topPowderGrPerKg = Math.max(0, parseFloat(wp.feedTopPowderGrPerKg) || 0);
+    const oilMlPerBird = (topOilMlPerKg * gramsPerBird) / 1000;
+    const powderGrPerBird = (topPowderGrPerKg * gramsPerBird) / 1000;
+    const topOilKcalPerBird = oilMlPerBird * 8.3;
+    const topPowderKcalPerBird = powderGrPerBird * 3.3;
+
+    const baseFeedKcalPerBird = (feedKcal100 * gramsPerBird) / 100;
+    const carbGrPerBird = (carbPct * gramsPerBird) / 100 + (powderGrPerBird * 0.32);
+    const protGrPerBird = (protPct * gramsPerBird) / 100 + (powderGrPerBird * 0.44);
+    const fatGrPerBird = (fatPct * gramsPerBird) / 100 + (oilMlPerBird * 0.92);
+    const fiberGrPerBird = (fiberPct * gramsPerBird) / 100;
+
+    const effTotalDryGr = Math.max(1, gramsPerBird + (oilMlPerBird * 0.92) + powderGrPerBird);
+    const effCarbPct = (carbGrPerBird / effTotalDryGr) * 100;
+    const effProtPct = (protGrPerBird / effTotalDryGr) * 100;
+    const effFatPct = (fatGrPerBird / effTotalDryGr) * 100;
+    const effFiberPct = (fiberGrPerBird / effTotalDryGr) * 100;
+
+    // Su & Suluk rasyonu analizi
+    const drinkerLiters = Math.max(0.5, parseFloat(wp.drinkerLiters) || 3);
+    const activeAdditives = (Array.isArray(wp.additives) ? wp.additives : [])
+      .map(ad => {
+        const cat = this.CUSTOM_WATER_CATALOG.find(c => c.id === ad.id);
+        if (!cat) return null;
+        const dose = cat.id === 'pure_water' ? 0 : Math.max(0, parseFloat(ad.dosePerLiter ?? cat.defaultDose) || 0);
+        return { ...cat, dosePerLiter: dose, totalForDrinker: Number((dose * drinkerLiters).toFixed(1)) };
+      })
+      .filter(Boolean);
+
+    // Su ihtiyacı: Bazal + Sıcaklık + Protein ürik asit yükü + Lif su tutumu
+    let waterMlPerBird = 54;
+    if (temp > 20) waterMlPerBird += (temp - 20) * 1.65;
+    else if (temp < 12) waterMlPerBird -= (12 - temp) * 0.45;
+    waterMlPerBird += Math.max(0, effProtPct - 14) * 1.45;
+    waterMlPerBird += Math.max(0, effFiberPct - 5) * 0.65;
+    waterMlPerBird = Math.round(Math.max(44, Math.min(105, waterMlPerBird)));
+    const totalLoftWaterLitersDay = Number(((waterMlPerBird * birdCount) / 1000).toFixed(2));
+
+    let waterKcalPerBird = 0;
+    let waterExtraLysineMg = 0;
+    let waterExtraMethMg = 0;
+    let waterExtraCaMg = 0;
+    let estimatedWaterPh = 7.0;
+    let hasAcidAdditive = false;
+    let hasLiveProbiotic = false;
+    let hasElectrolyte = false;
+    let hasLCarnitine = false;
+    let hasDextrose = false;
+    let electrolyteDose = 0;
+
+    activeAdditives.forEach(ad => {
+      const intakeUnits = ad.dosePerLiter * (waterMlPerBird / 1000);
+      waterKcalPerBird += (ad.kcalPerUnit || 0) * intakeUnits;
+      waterExtraLysineMg += (ad.lysineMgPerUnit || 0) * intakeUnits * 10;
+      waterExtraMethMg += (ad.methMgPerUnit || 0) * intakeUnits * 10;
+      waterExtraCaMg += (ad.caMgPerUnit || 0) * intakeUnits * 10;
+      if (ad.phEffect) estimatedWaterPh += ad.phEffect * Math.min(1.3, (ad.dosePerLiter || 1) / Math.max(1, ad.defaultDose || 1));
+      if (ad.isAcid && ad.dosePerLiter > 0) hasAcidAdditive = true;
+      if (ad.isLiveBacteria && ad.dosePerLiter > 0) hasLiveProbiotic = true;
+      if (ad.id === 'electrolyte' && ad.dosePerLiter > 0) { hasElectrolyte = true; electrolyteDose = ad.dosePerLiter; }
+      if (ad.id === 'lcarnitine_esel' && ad.dosePerLiter > 0) hasLCarnitine = true;
+      if (ad.id === 'dextrose_honey' && ad.dosePerLiter > 0) hasDextrose = true;
+    });
+    estimatedWaterPh = Number(Math.max(4.2, Math.min(7.6, estimatedWaterPh)).toFixed(1));
+
+    const totalKcalPerBird = totalAmount > 0 ? (baseFeedKcalPerBird + topOilKcalPerBird + topPowderKcalPerBird + waterKcalPerBird) : 0;
+    const effKcalPer100g = totalAmount > 0 ? Math.round(feedKcal100 + (topOilMlPerKg * 0.83) + (topPowderGrPerKg * 0.33)) : 0;
+
+    // Aminoasit ve Mineral (mg/kuş/gün)
+    const lysineMgPerBird = Math.round((lysine100 * 1000 * (gramsPerBird / 100)) + (powderGrPerBird * 28) + waterExtraLysineMg);
+    const methionineMgPerBird = Math.round((meth100 * 1000 * (gramsPerBird / 100)) + (powderGrPerBird * 12) + waterExtraMethMg);
+    const gritCaBonusMg = wp.gritAvailable !== false ? 145 : 0;
+    const calciumMgPerBird = Math.round((caMg100 * (gramsPerBird / 100)) + gritCaBonusMg + waterExtraCaMg);
+    const phosphorusMgPerBird = Math.max(1, Math.round(pMg100 * (gramsPerBird / 100)));
+    const caToPRatio = Number((calciumMgPerBird / phosphorusMgPerBird).toFixed(2));
+
+    // Kalori kaynak yüzdeleri ve metabolik su + tahmini uçuş menzili
+    const carbKcalRaw = carbGrPerBird * 4.0;
+    const fatKcalRaw = fatGrPerBird * 9.0;
+    const protKcalRaw = protGrPerBird * 4.0;
+    const macroKcalSum = Math.max(1, carbKcalRaw + fatKcalRaw + protKcalRaw);
+    const carbEnergySharePct = Math.round((carbKcalRaw / macroKcalSum) * 100);
+    const fatEnergySharePct = Math.round((fatKcalRaw / macroKcalSum) * 100);
+    const protEnergySharePct = Math.max(0, 100 - carbEnergySharePct - fatEnergySharePct);
+
+    const metabolicWaterMl = Number(((carbGrPerBird * 0.56) + (fatGrPerBird * 1.07) + (protGrPerBird * 0.40)).toFixed(1));
+
+    // Günlük bazal yaşam enerjisi (~78 kcal; soğukta ~88 kcal) düşüldükten sonra net uçuş/üretim yakıt rezervi
+    const basalMaintKcal = temp <= 10 ? 86 : (temp >= 28 ? 72 : 78);
+    const netProductionOrFlightKcal = Math.max(0, totalKcalPerBird - basalMaintKcal);
+    const estFlightFuelHours = Number((Math.max(0.5, (totalKcalPerBird * 0.62) / 31)).toFixed(1));
+    const estFlightRangeKm = Math.round(estFlightFuelHours * 74);
+
+    // Hava uyarlamalı hedef kalori ihtiyacı
+    const weatherReqFactor = temp <= 10 ? 1.11 : (temp >= 28 ? 0.94 : 1.0);
+    const requiredKcalPerBird = Math.round(bench.idealKcalPerBird * weatherReqFactor);
+    const energyCoveragePct = totalAmount > 0 ? Math.round((totalKcalPerBird / Math.max(1, requiredKcalPerBird)) * 100) : 0;
+
+    // Teknik Güçlü Yönler ve Uyarılar + Rasyon Uyum Puanı (/100)
+    let score = totalAmount > 0 ? 96 : 0;
+    const strengths = [];
+    const warnings = [];
+
+    if (totalAmount <= 0) {
+      warnings.push('Karışımda henüz miktarı 0\'dan büyük tohum bulunmuyor. Lütfen tohum miktarlarını (kg veya %) girin.');
+    } else {
+      if (effProtPct < bench.prot[0]) {
+        const diff = (bench.prot[0] - effProtPct).toFixed(1);
+        score -= Math.min(18, Math.round( Number(diff) * 3.5 ));
+        warnings.push(`Ham Protein Düşük (%${effProtPct.toFixed(1)}): "${bench.label}" hedefi için ideal aralık %${bench.prot[0]}–%${bench.prot[1]}. Bezelye, maş veya fiğ oranını artırabilirsiniz.`);
+      } else if (effProtPct > bench.prot[1]) {
+        const diff = (effProtPct - bench.prot[1]).toFixed(1);
+        score -= Math.min(16, Math.round( Number(diff) * 3 ));
+        warnings.push(`Ham Protein Yüksek (%${effProtPct.toFixed(1)}): "${bench.label}" için %${bench.prot[1]} üzeri protein böbrek ürik asit yükünü ve su ihtiyacını (${waterMlPerBird} ml/kuş) artırır.`);
+      } else {
+        strengths.push(`Ham Protein Dengesi İdeal (%${effProtPct.toFixed(1)}): "${bench.label}" hedef aralığı (%${bench.prot[0]}–%${bench.prot[1]}) içinde.`);
+      }
+
+      if (effFatPct < bench.fat[0]) {
+        score -= Math.min(15, Math.round((bench.fat[0] - effFatPct) * 2.5));
+        warnings.push(`Lipit / Yağ Oranı Düşük (%${effFatPct.toFixed(1)}): Hedef aralık %${bench.fat[0]}–%${bench.fat[1]}. Aspir, kenevir, soyulmuş ayçekirdeği veya yem üstü yağ ekleyebilirsiniz.`);
+      } else if (effFatPct > bench.fat[1]) {
+        score -= Math.min(16, Math.round((effFatPct - bench.fat[1]) * 2.4));
+        warnings.push(`Yağ Oranı Yüksek (%${effFatPct.toFixed(1)}): Hedef üst sınır %${bench.fat[1]}. Dinlenme/damızlıkta karaciğer ve yumurtalık kanalı yağlanması yapabilir.`);
+      } else {
+        strengths.push(`Lipit & Yağ Profili Uygun (%${effFatPct.toFixed(1)}): Kas içi yakıt ve esansiyel yağ asidi dengesi korunuyor.`);
+      }
+
+      if (energyCoveragePct > 114 && targetKey !== 'race_long') {
+        score -= 8;
+        warnings.push(`Günlük Kalori Fazlası (${totalKcalPerBird.toFixed(0)} kcal/kuş • İhtiyacın %${energyCoveragePct}'i): Günlük ${gramsPerBird} gr porsiyon bu karışım yoğunluğunda kilo artışı / yağlanma yapabilir (İdeal: ~${requiredKcalPerBird} kcal/kuş).`);
+      } else if (energyCoveragePct < 86) {
+        score -= 10;
+        warnings.push(`Günlük Enerji Açığı (${totalKcalPerBird.toFixed(0)} kcal/kuş • İhtiyacın %${energyCoveragePct}'i): Kuş başı gramajı (${gramsPerBird} gr) artırın veya mısır/yağlı tohum ekleyin.`);
+      } else {
+        strengths.push(`Kalori & Porsiyon Bilançosu Dengeli: Kuş başı ${totalKcalPerBird.toFixed(0)} kcal/gün (%${energyCoveragePct} karşılama) ile form korunur.`);
+      }
+
+      if (lysineMgPerBird < bench.minLysineMg) {
+        score -= 6;
+        warnings.push(`Lizin Aminoasidi Sınırın Altında (${lysineMgPerBird} mg/kuş < ${bench.minLysineMg} mg): Kas ve yavru gelişimi için bakliyat veya bira mayası/aminoasit desteği ekleyin.`);
+      }
+      if (methionineMgPerBird < bench.minMethMg) {
+        score -= 6;
+        warnings.push(`Metiyonin+Sistin Düşük (${methionineMgPerBird} mg/kuş < ${bench.minMethMg} mg): Telek/keratin kalitesi ve karaciğer detoksu için aspir/kanola/keten veya sulukta Metiyonin önerilir.`);
+      }
+      if (caToPRatio < 0.85) {
+        score -= 7;
+        warnings.push(`Kalsiyum / Fosfor Oranı Düşük (Ca:P = ${caToPRatio}:1): Tahıllar fosfordan zengin, kalsiyumdan fakirdir. Kümes önünde taze Grit/İstiridye Kabuğu veya sulukta Kalsiyum+D3 bulundurun.`);
+      } else {
+        strengths.push(`Mineral & Grit Desteği Aktif (Ca:P = ${caToPRatio}:1): Taşlık öğütme ve kemik/yumurta mineralizasyonu destekleniyor.`);
+      }
+
+      // SU × YEM ÇAPRAZ KİMYASAL VE FİZYOLOJİK ETKİLEŞİM KONTROLLERİ
+      if (hasAcidAdditive && hasLiveProbiotic) {
+        score -= 14;
+        warnings.push(`🔴 Suluk Kimyasal Çakışma Uyarısı: Elma sirkesi/organik asit (pH ${estimatedWaterPh}) ile Canlı Probiyotik aynı suluğa karıştırıldığında asidik pH yararlı bakterileri öldürür! Farklı günlerde uygulayın.`);
+      }
+      if (electrolyteDose > 6) {
+        score -= 10;
+        warnings.push(`🔴 Hipertonik Elektrolit Dozu (${electrolyteDose} ml/Lt): Yüksek tuz konsantrasyonu hücrelerden su çeker; dozu 2–4 ml/Lt aralığında tutun.`);
+      }
+      if ((targetKey === 'race_sprint' || targetKey === 'race_long') && effProtPct > 18.0) {
+        score -= 8;
+        warnings.push(`🟠 Yarış Öncesi Susuzluk (Polidipsi) Riski: %${effProtPct.toFixed(1)} protein uçuş sırasında yoğun susuzluk yaratır; sepetlemeden önceki son 36–48 saatte bakliyat oranını azaltın.`);
+      }
+      if (effFatPct >= 12.5 && !hasLCarnitine) {
+        warnings.push(`💡 Biyokimyasal Sinerji Önerisi: Yüksek yağlı (%${effFatPct.toFixed(1)}) rasyonunuzda yağ asitlerinin kas mitokondrisinde tam yakılması için suluğa L-Karnitin + E Vitamini/Selenyum eklenmesi verimi yükseltir.`);
+      }
+      if (hasDextrose) {
+        warnings.push(`💧 Biyogüvenlik Notu: Dekstroz/Bal içeren suluk 8–10 saat içinde tüketilmeli ve akşam mutlaka fırçalanarak yıkanmalıdır (Candida kursak mantarı önlemi).`);
+      }
+      if (hasElectrolyte && (temp >= 25 || targetKey.startsWith('race_'))) {
+        strengths.push(`Hidrasyon Sinerjisi: Suluktaki elektrolit desteği (${electrolyteDose} ml/Lt), ${temp}°C hava ve uçuş temposunda ozmotik sıvı kaybını önler.`);
+      }
+    }
+
+    score = Math.max(35, Math.min(99, score));
+    const topAdditivesCostPerKg = (topOilMlPerKg * 0.45) + (topPowderGrPerKg * 0.35);
+    const totalCostPerKgTl = totalAmount > 0 ? (seedCostPerKgTl + topAdditivesCostPerKg) : 0;
+
+    const totalDailyFeedGrams = birdCount * gramsPerBird;
+    const morningLoftGrams = Math.round(totalDailyFeedGrams * (morningPct / 100));
+    const noonLoftGrams = Math.round(totalDailyFeedGrams * (noonPct / 100));
+    const eveningLoftGrams = totalDailyFeedGrams - morningLoftGrams - noonLoftGrams;
+    const monthlyLoftKg = (totalDailyFeedGrams * 30) / 1000;
+    const monthlyFeedCostTl = monthlyLoftKg * totalCostPerKgTl;
+
+    const waterPhLabel = estimatedWaterPh <= 5.3
+      ? `Asidik Koruyucu (pH ~${estimatedWaterPh})`
+      : (estimatedWaterPh >= 7.2 ? `Hafif Alkali (pH ~${estimatedWaterPh})` : `Nötr Doğal (pH ~${estimatedWaterPh})`);
+    const osmoticLabel = electrolyteDose > 6
+      ? '⚠️ Hipertonik (Yüksek Yoğunluk)'
+      : (hasElectrolyte ? '⚡ İzotonik Mineral Dengeli' : (hasDextrose ? '🍯 Glikoz/Enerji Destekli' : '💧 Doğal Hipotonik Su'));
+
+    const waterSummaryLine = activeAdditives.length && !(activeAdditives.length === 1 && activeAdditives[0].id === 'pure_water')
+      ? activeAdditives.filter(a => a.id !== 'pure_water').map(a => `${a.name} (${a.dosePerLiter} ${a.unit} → ${drinkerLiters} Lt suluğa ${a.totalForDrinker} ${a.unit.split('/')[0]})`).join(' + ')
+      : `Saf klorsuz taze içme suyu (${drinkerLiters} Lt suluk)`;
+
+    return {
+      rationName: r.name || 'Özel Rasyon',
+      targetGoal: targetKey,
+      targetLabel: bench.label,
+      bench,
+      birdCount,
+      inputUnit: r.inputUnit || 'kg',
+      totalRawAmount: Number(totalAmount.toFixed(2)),
+      gramsPerBird,
+      morningPct,
+      noonPct,
+      eveningPct,
+      totalDailyFeedGrams,
+      morningLoftGrams,
+      noonLoftGrams,
+      eveningLoftGrams,
+      monthlyLoftKg: Number(monthlyLoftKg.toFixed(1)),
+      effKcalPer100g,
+      baseFeedKcalPerBird: Number(baseFeedKcalPerBird.toFixed(1)),
+      extraTopAndWaterKcalPerBird: Number((topOilKcalPerBird + topPowderKcalPerBird + waterKcalPerBird).toFixed(1)),
+      totalKcalPerBird: Number(totalKcalPerBird.toFixed(1)),
+      totalKcalPerBirdLabel: totalKcalPerBird.toFixed(0),
+      requiredKcalPerBird,
+      energyCoveragePct,
+      carbPct: Number(effCarbPct.toFixed(1)),
+      protPct: Number(effProtPct.toFixed(1)),
+      fatPct: Number(effFatPct.toFixed(1)),
+      fiberPct: Number(effFiberPct.toFixed(1)),
+      carbGrPerBird: Number(carbGrPerBird.toFixed(1)),
+      protGrPerBird: Number(protGrPerBird.toFixed(1)),
+      fatGrPerBird: Number(fatGrPerBird.toFixed(1)),
+      carbEnergySharePct,
+      fatEnergySharePct,
+      protEnergySharePct,
+      energyToProteinRatio: effProtPct > 0 ? Number((effKcalPer100g / effProtPct).toFixed(1)) : 0,
+      digestPct: Math.round(digestPct || 86),
+      cropHours: Number((cropHours || 3.8).toFixed(1)),
+      omega3LevelLabel: omega3Idx >= 3.2 ? 'Yüksek (İpeksi Telek & Damar)' : (omega3Idx >= 1.8 ? 'Orta / Dengeli' : 'Düşük'),
+      lysineMgPerBird,
+      methionineMgPerBird,
+      calciumMgPerBird,
+      phosphorusMgPerBird,
+      caToPRatio,
+      waterMlPerBird,
+      totalLoftWaterLitersDay,
+      metabolicWaterMl,
+      waterPhLabel,
+      osmoticLabel,
+      drinkerLiters,
+      activeAdditives,
+      waterSummaryLine,
+      customWaterNote: wp.customWaterNote || '',
+      topOilMlPerKg,
+      topPowderGrPerKg,
+      gritAvailable: wp.gritAvailable !== false,
+      netProductionOrFlightKcal: Math.round(netProductionOrFlightKcal),
+      estFlightFuelHours,
+      estFlightRangeKm,
+      dominantFuelPathway: fatEnergySharePct >= 28 ? 'PPARD İntramüsküler Lipit / Yağ Oksidasyonu (Uzun Mesafe)' : 'LDHA Kas Glikojen / Karbonhidrat Yolu (Hız & Orta Tempo)',
+      costPerKgTl: Number(totalCostPerKgTl.toFixed(2)),
+      sack25KgTl: Math.round(totalCostPerKgTl * 25),
+      monthlyFeedCostTl: Math.round(monthlyFeedCostTl),
+      seeds: normalizedSeeds,
+      score,
+      strengths,
+      warnings,
+      weatherTemp: temp
+    };
+  },
+
+  convertCustomRationToPhaseDefinition(rationObj, birdCount) {
+    const tech = this.analyzeCustomFeedAndWaterRation(rationObj, birdCount);
+    const supplements = [];
+    if (tech.activeAdditives.length) {
+      tech.activeAdditives.forEach(ad => {
+        supplements.push({
+          dayOrTiming: `Suluk (${tech.drinkerLiters} Lt)`,
+          item: ad.name,
+          purpose: ad.desc,
+          dosage: ad.id === 'pure_water' ? 'Saf Taze Su' : `${ad.dosePerLiter} ${ad.unit} (Toplam ${ad.totalForDrinker} ${ad.unit.split('/')[0]})`,
+          badgeClass: ad.isAcid ? 'gene-green' : 'gene-blue'
+        });
+      });
+    }
+    if (tech.topOilMlPerKg > 0 || tech.topPowderGrPerKg > 0) {
+      supplements.push({
+        dayOrTiming: 'Yem Üstü Bağlayıcı',
+        item: `${tech.topOilMlPerKg > 0 ? `${tech.topOilMlPerKg} ml/kg Enerji/Sarımsak Yağı` : ''}${tech.topOilMlPerKg > 0 && tech.topPowderGrPerKg > 0 ? ' + ' : ''}${tech.topPowderGrPerKg > 0 ? `${tech.topPowderGrPerKg} gr/kg Bira Mayası/Toz` : ''}`,
+        purpose: 'Kullanıcı özel yem üstü kalori, yağ asidi ve aminoasit takviyesi.',
+        dosage: 'Yemle Karışık',
+        badgeClass: 'gene-purple'
+      });
+    }
+    if (tech.gritAvailable) {
+      supplements.push({
+        dayOrTiming: 'Her Gün Kümes Önü',
+        item: 'Taze Grit + Kırmızı Mineral Taş + İstiridye Kabuğu',
+        purpose: `Taşlık öğütme ve Ca:P (${tech.caToPRatio}:1) mineral dengesi.`,
+        dosage: 'Serbest',
+        badgeClass: 'gene-green'
+      });
+    }
+    const topAddNote = (tech.topOilMlPerKg > 0 || tech.topPowderGrPerKg > 0)
+      ? ` • Yem Üstü: ${tech.topOilMlPerKg > 0 ? tech.topOilMlPerKg + ' ml/kg yağ ' : ''}${tech.topPowderGrPerKg > 0 ? tech.topPowderGrPerKg + ' gr/kg maya/toz' : ''}`
+      : '';
+    const customLiquidSummary = `Sulukta: ${tech.waterSummaryLine}${tech.customWaterNote ? ' (' + tech.customWaterNote + ')' : ''}${topAddNote} • Su İhtiyacı: ~${tech.waterMlPerBird} ml/kuş (${tech.totalLoftWaterLitersDay} Lt/gün • ${tech.waterPhLabel}).`;
+
+    return {
+      techAnalysis: tech,
+      customLiquidSummary,
+      phaseDef: {
+        title: `${tech.rationName} (${tech.effKcalPer100g} kcal/100g • Kuş Başı ${tech.totalKcalPerBirdLabel} kcal/gün)`,
+        gramsPerBird: tech.gramsPerBird,
+        morningRatioPct: tech.morningPct,
+        kcalPer100g: tech.effKcalPer100g,
+        macros: { carb: Math.round(tech.carbPct), protein: Math.round(tech.protPct), fat: Math.round(tech.fatPct) },
+        rationScore: tech.score,
+        scientificRationale: `Kullanıcı Özel Yem & Su Rasyonu (${tech.targetLabel}): %${tech.carbPct} Karbonhidrat, %${tech.protPct} Ham Protein, %${tech.fatPct} Ham Yağ, %${tech.fiberPct} Lif • Lizin ${tech.lysineMgPerBird} mg, Metiyonin ${tech.methionineMgPerBird} mg • Ca:P ${tech.caToPRatio}:1 • Baskın Yakıt: ${tech.dominantFuelPathway}.`,
+        cautionNote: tech.warnings[0] || `Günlük su ihtiyacı ~${tech.waterMlPerBird} ml/kuş (${tech.totalLoftWaterLitersDay} Lt/kümes) • Kursak boşalma süresi ~${tech.cropHours} saat.`,
+        seeds: tech.seeds.map(s => ({
+          name: s.name,
+          icon: s.icon,
+          category: s.feedType === 'legume' ? 'Protein & Bakliyat' : (s.feedType === 'oilSeed' ? 'Yağlı Tohum & Lipit' : 'Tahıl & Karbonhidrat'),
+          feedType: s.feedType,
+          pct: s.sharePct,
+          color: s.color,
+          benefit: `${s.benefit} (25 kg çuvalda: ${s.kgIn25Sack} kg • Birim: ${s.priceTl} TL/kg)`
+        })),
+        supplements
+      }
+    };
+  },
+
+  getActiveCustomRationForDay(dayNum = new Date().getDay(), groupOrMode = 'ALL') {
+    const list = Array.isArray(this.state.customRations) ? this.state.customRations : [];
+    if (!list.length) return null;
+    const d = Number(dayNum);
+    const matchesDay = (cr) => !Array.isArray(cr.assignedDays) || cr.assignedDays.length === 0 || cr.assignedDays.includes(d);
+    const activeList = list.filter(cr => cr && cr.isActiveSchedule && cr.assignedGroup !== 'NONE' && matchesDay(cr));
+    if (!activeList.length) return null;
+
+    let targetGrp = groupOrMode;
+    if (groupOrMode === 'RACE') targetGrp = 'RACER';
+    else if (groupOrMode === 'BREEDING') targetGrp = 'BREEDER';
+
+    const exactMatch = activeList.find(cr => cr.assignedGroup === targetGrp);
+    if (exactMatch) return exactMatch;
+    return activeList.find(cr => cr.assignedGroup === 'ALL') || (targetGrp === 'ALL' || targetGrp === 'AUTO' ? activeList[0] : null);
+  },
+
+  renderCustomRationAnalysisCardHtml(tech, compactMode = false) {
+    if (!tech) return '';
+    const scoreCol = tech.score >= 85 ? '#059669' : (tech.score >= 70 ? '#0284c7' : '#dc2626');
+    const covCol = (tech.energyCoveragePct >= 88 && tech.energyCoveragePct <= 114) ? '#059669' : '#d97706';
+    const inRange = (val, arr) => val >= arr[0] && val <= arr[1];
+
+    return `
+      <div style="display:flex; flex-direction:column; gap:7px; font-size:9.4px; line-height:1.38;">
+        <!-- 1. ÜST KALORİ, UYUM PUANI & ENERJİ BİLANÇOSU -->
+        <div style="display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:5px; text-align:center;">
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-top:3px solid ${scoreCol}; border-radius:8px; padding:5px 3px;">
+            <div style="font-size:7.6px; font-weight:800; color:var(--ios-subtext);">TEKNİK UYUM</div>
+            <div style="font-size:13px; font-weight:900; color:${scoreCol};">${tech.score}/100</div>
+            <div style="font-size:7.5px; color:var(--ios-subtext); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(tech.targetLabel.replace(/^[^\s]+\s/, ''))}</div>
+          </div>
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-top:3px solid #0066ff; border-radius:8px; padding:5px 3px;">
+            <div style="font-size:7.6px; font-weight:800; color:var(--ios-subtext);">YEM YOĞUNLUĞU</div>
+            <div style="font-size:12.5px; font-weight:900; color:#0052cc;">${tech.effKcalPer100g} kcal</div>
+            <div style="font-size:7.5px; color:var(--ios-subtext);">100 gr Karışımda</div>
+          </div>
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-top:3px solid ${covCol}; border-radius:8px; padding:5px 3px;">
+            <div style="font-size:7.6px; font-weight:800; color:var(--ios-subtext);">GÜNLÜK ENERJİ</div>
+            <div style="font-size:12.5px; font-weight:900; color:${covCol};">${tech.totalKcalPerBirdLabel} kcal</div>
+            <div style="font-size:7.5px; color:var(--ios-subtext);">İhtiyacın %${tech.energyCoveragePct}'i</div>
+          </div>
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-top:3px solid #0d9488; border-radius:8px; padding:5px 3px;">
+            <div style="font-size:7.6px; font-weight:800; color:var(--ios-subtext);">SU İHTİYACI</div>
+            <div style="font-size:12.5px; font-weight:900; color:#0f766e;">${tech.waterMlPerBird} ml</div>
+            <div style="font-size:7.5px; color:var(--ios-subtext);">Toplam ${tech.totalLoftWaterLitersDay} Lt/gün</div>
+          </div>
+        </div>
+
+        <!-- 2. KALORİ KAYNAK DAĞILIMI ÇUBUĞU VE UÇUŞ MENZİL / YAKIT KARŞILIĞI -->
+        <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-radius:8px; padding:6px 8px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:4px; font-size:8.8px; font-weight:800;">
+            <span>🔥 Kalori Kaynağı: <span style="color:#0066ff;">%${tech.carbEnergySharePct} Karb</span> • <span style="color:#d97706;">%${tech.fatEnergySharePct} Lipit/Yağ</span> • <span style="color:#7c3aed;">%${tech.protEnergySharePct} Prot</span></span>
+            <span style="color:#047857;">✈️ Yakıt Menzili: ~${tech.estFlightFuelHours} sa (~${tech.estFlightRangeKm} km)</span>
+          </div>
+          <div style="display:flex; height:7px; border-radius:99px; overflow:hidden; background:#e2e8f0;">
+            <div style="width:${tech.carbEnergySharePct}%; background:#0066ff;" title="Karbonhidrat Kalorisi"></div>
+            <div style="width:${tech.fatEnergySharePct}%; background:#f59e0b;" title="Yağ/Lipit Kalorisi"></div>
+            <div style="width:${tech.protEnergySharePct}%; background:#7c3aed;" title="Protein Kalorisi"></div>
+          </div>
+          <div style="font-size:8.3px; color:var(--ios-subtext); margin-top:4px;">
+            • <strong>Kalori Detayı:</strong> Tane Yem <strong>${tech.baseFeedKcalPerBird} kcal</strong>${tech.extraTopAndWaterKcalPerBird > 0 ? ` + Suluk/Yem Üstü Takviye <strong>+${tech.extraTopAndWaterKcalPerBird} kcal</strong>` : ''} = <strong>${tech.totalKcalPerBird} kcal/kuş/gün</strong> (${tech.weatherTemp}°C bazal hedef: ~${tech.requiredKcalPerBird} kcal) • Hücresel Metabolik Su: <strong>+${tech.metabolicWaterMl} ml/kuş</strong>.
+          </div>
+        </div>
+
+        <!-- 3. 6'LI TEKNİK BİYOKİMYA, AMİNOASİT VE MİNERAL IZGARASI -->
+        <div style="display:grid; grid-template-columns:repeat(2, minmax(0,1fr)); gap:5px; font-size:8.8px;">
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-left:3px solid ${inRange(tech.carbPct, tech.bench.carb) ? '#059669' : '#d97706'}; border-radius:7px; padding:5px 7px;">
+            <div style="font-weight:900; color:#0052cc;">🌽 Karbonhidrat: %${tech.carbPct} (${tech.carbGrPerBird} gr)</div>
+            <div style="font-size:8px; color:var(--ios-subtext);">Hedef: %${tech.bench.carb[0]}–%${tech.bench.carb[1]} • Kas glikojen deposu</div>
+          </div>
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-left:3px solid ${inRange(tech.protPct, tech.bench.prot) ? '#059669' : '#dc2626'}; border-radius:7px; padding:5px 7px;">
+            <div style="font-weight:900; color:#6d28d9;">🟢 Ham Protein: %${tech.protPct} (${tech.protGrPerBird} gr)</div>
+            <div style="font-size:8px; color:var(--ios-subtext);">Hedef: %${tech.bench.prot[0]}–%${tech.bench.prot[1]} • E/P Oranı: ${tech.energyToProteinRatio}</div>
+          </div>
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-left:3px solid ${inRange(tech.fatPct, tech.bench.fat) ? '#059669' : '#d97706'}; border-radius:7px; padding:5px 7px;">
+            <div style="font-weight:900; color:#b45309;">🌻 Ham Yağ / Lipit: %${tech.fatPct} (${tech.fatGrPerBird} gr)</div>
+            <div style="font-size:8px; color:var(--ios-subtext);">Hedef: %${tech.bench.fat[0]}–%${tech.bench.fat[1]} • Omega-3: ${tech.omega3LevelLabel}</div>
+          </div>
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-left:3px solid #0d9488; border-radius:7px; padding:5px 7px;">
+            <div style="font-weight:900; color:#0f766e;">🌾 Lif: %${tech.fiberPct} • Sindirim: %${tech.digestPct}</div>
+            <div style="font-size:8px; color:var(--ios-subtext);">Tahmini Kursak Boşalma: ~${tech.cropHours} saat</div>
+          </div>
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-left:3px solid ${tech.lysineMgPerBird >= tech.bench.minLysineMg && tech.methionineMgPerBird >= tech.bench.minMethMg ? '#059669' : '#d97706'}; border-radius:7px; padding:5px 7px;">
+            <div style="font-weight:900; color:#4c1d95;">🧬 Aminoasit (Lizin / Metiyonin)</div>
+            <div style="font-size:8px; color:var(--ios-subtext);">Lizin: <strong>${tech.lysineMgPerBird} mg</strong> (≥${tech.bench.minLysineMg}) • Met: <strong>${tech.methionineMgPerBird} mg</strong> (≥${tech.bench.minMethMg})</div>
+          </div>
+          <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-left:3px solid ${tech.caToPRatio >= 0.85 ? '#059669' : '#dc2626'}; border-radius:7px; padding:5px 7px;">
+            <div style="font-weight:900; color:#047857;">🦴 Mineral &amp; Ca:P = ${tech.caToPRatio} : 1</div>
+            <div style="font-size:8px; color:var(--ios-subtext);">Ca: <strong>${tech.calciumMgPerBird} mg</strong> • P: <strong>${tech.phosphorusMgPerBird} mg</strong> (${tech.gritAvailable ? 'Grit Aktif' : 'Grit Yok'})</div>
+          </div>
+        </div>
+
+        <!-- 4. SU / SULUK HİDRASYON, pH & ÖĞÜN / MALİYET ÖZETİ -->
+        <div style="background:var(--ios-card); border:1px solid var(--ios-border); border-left:3.5px solid #0284c7; border-radius:8px; padding:6px 8px; font-size:8.9px;">
+          <div>💧 <strong>Suluk Teknik Durumu:</strong> <strong>${escapeHtml(tech.waterPhLabel)}</strong> • <strong>${escapeHtml(tech.osmoticLabel)}</strong></div>
+          <div style="margin-top:2px;">🧪 <strong>${tech.drinkerLiters} Lt Suluk Ölçeği:</strong> ${escapeHtml(tech.waterSummaryLine)}${tech.customWaterNote ? ` • Not: <em>${escapeHtml(tech.customWaterNote)}</em>` : ''}</div>
+          <div style="margin-top:2px;">🥣 <strong>${tech.birdCount} Kuş Günlük Yemleme (${tech.gramsPerBird} gr/kuş = ${tech.totalDailyFeedGrams.toLocaleString('tr-TR')} gr/gün):</strong> Sabah <strong>${tech.morningLoftGrams} gr</strong> (%${tech.morningPct})${tech.noonPct > 0 ? ` • Öğle <strong>${tech.noonLoftGrams} gr</strong> (%${tech.noonPct})` : ''} • Akşam <strong>${tech.eveningLoftGrams} gr</strong> (%${tech.eveningPct})</div>
+          <div style="margin-top:2px;">💰 <strong>Birim &amp; Aylık Maliyet:</strong> 1 kg Karışım: <strong>${tech.costPerKgTl.toLocaleString('tr-TR')} TL</strong> • 25 kg Çuval: <strong>${tech.sack25KgTl.toLocaleString('tr-TR')} TL</strong> • ${tech.birdCount} Kuş 30 Günlük (${tech.monthlyLoftKg} kg): <strong>${tech.monthlyFeedCostTl.toLocaleString('tr-TR')} TL/ay</strong></div>
+        </div>
+
+        <!-- 5. GÜÇLÜ YÖNLER VE TEKNİK UYARILAR -->
+        ${!compactMode ? `
+          <div style="display:grid; grid-template-columns:1fr; gap:5px;">
+            ${tech.warnings.length > 0 ? `
+              <div style="background:#fffbeb; border:1px solid #fcd34d; border-left:3.5px solid #d97706; border-radius:8px; padding:6px 8px; color:#92400e; font-size:8.8px;">
+                <strong>⚠️ Teknik Analiz Bulguları &amp; Düzeltme Önerileri:</strong>
+                ${tech.warnings.map(w => `<div style="margin-top:2px;">• ${escapeHtml(w)}</div>`).join('')}
+              </div>
+            ` : ''}
+            ${tech.strengths.length > 0 ? `
+              <div style="background:#ecfdf5; border:1px solid #a7f3d0; border-left:3.5px solid #059669; border-radius:8px; padding:6px 8px; color:#065f46; font-size:8.8px;">
+                <strong>✅ Biyokimyasal &amp; Fizyolojik Uyumluluk:</strong>
+                ${tech.strengths.map(s => `<div style="margin-top:2px;">• ${escapeHtml(s)}</div>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- 6. 25 KG ÇUVAL & 50 KG VARİL KARIŞTIRMA REÇETESİ -->
+          ${tech.seeds.length > 0 ? `
+            <details style="background:var(--ios-card); border:1px solid var(--ios-border); border-radius:8px; padding:6px 8px; font-size:8.8px;">
+              <summary style="cursor:pointer; font-weight:900; color:#0052cc; outline:none;">
+                ⚖️ 25 kg Çuval &amp; 50 kg Varil Yem Karıştırma Tartım Tablosunu Aç (${tech.seeds.length} Çeşit Tohum)
+              </summary>
+              <div style="margin-top:6px; display:flex; flex-direction:column; gap:3px;">
+                ${tech.seeds.map(s => `
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; border-bottom:1px dashed var(--ios-border); padding:3px 0;">
+                    <span style="font-weight:800;">${s.icon} ${escapeHtml(s.name)} <span style="color:#6d28d9;">(%${s.sharePct})</span></span>
+                    <span style="font-weight:900; color:#0f172a; white-space:nowrap;">25 kg'da: <span style="color:#0052cc;">${s.kgIn25Sack} kg</span> • 50 kg'da: <span style="color:#059669;">${s.kgIn50Barrel} kg</span></span>
+                  </div>
+                `).join('')}
+              </div>
+            </details>
+          ` : ''}
+        ` : ''}
+      </div>
+    `;
+  },
+
+  renderCustomRationBuilderHtml() {
+    this.ensureDraftCustomRationInitialized();
+    const d = this.state.draftCustomRation;
+    const wp = d.waterPlan || {};
+    const birdCount = this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount);
+    const tech = this.analyzeCustomFeedAndWaterRation(d, birdCount);
+    const savedList = Array.isArray(this.state.customRations) ? this.state.customRations : [];
+    const usedIds = new Set((d.items || []).map(i => i.seedId));
+    const availableToAdd = this.getAllAvailableSeedCatalog().filter(s => !usedIds.has(s.id));
+    const activeAddMap = new Map((wp.additives || []).map(a => [a.id, a]));
+    const dayLabels = [
+      { d: 1, t: 'Pzt' }, { d: 2, t: 'Sal' }, { d: 3, t: 'Çar' },
+      { d: 4, t: 'Per' }, { d: 5, t: 'Cum' }, { d: 6, t: 'Cmt' }, { d: 0, t: 'Paz' }
+    ];
+    const curSplit = `${d.morningRatioPct ?? 40}_${d.noonRatioPct ?? 0}_${100 - (d.morningRatioPct ?? 40) - (d.noonRatioPct ?? 0)}`;
+
+    return `
+      <div style="display:flex; flex-direction:column; gap:8px; font-size:9.8px;">
+        <!-- KAYITLI ÖZEL RASYONLARIM ŞERİDİ -->
+        <div style="background:var(--ios-card-alt); border:1.5px solid #7c3aed; border-radius:10px; padding:7px 9px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px; margin-bottom:5px;">
+            <span style="font-size:10.5px; font-weight:900; color:#5b21b6;">⭐ Kayıtlı Özel Yem &amp; Su Rasyonlarım (${savedList.length})</span>
+            <button type="button" class="ios-btn ios-btn-outline" style="padding:3px 8px; font-size:8.6px; font-weight:900;" onclick="AvigenGenesisAI.startNewDraftCustomRation()">
+              + Yeni Boş Rasyon
+            </button>
+          </div>
+          ${savedList.length > 0 ? `
+            <div style="display:flex; flex-direction:column; gap:4px; margin-bottom:6px;">
+              ${savedList.map(cr => `
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:5px; background:var(--ios-card); border:1px solid ${cr.id === d.id ? '#7c3aed' : 'var(--ios-border)'}; border-radius:7px; padding:5px 7px;">
+                  <div style="min-width:0; flex:1; cursor:pointer;" onclick="AvigenGenesisAI.loadSavedCustomRation('${escapeHtml(cr.id)}')">
+                    <div style="font-weight:900; color:var(--ios-text); font-size:9.6px;">
+                      ${cr.isActiveSchedule ? '🟢' : '⚪'} ${escapeHtml(cr.name)}
+                      <span class="gene-badge ${cr.isActiveSchedule ? 'gene-green' : 'gene-blue'}" style="font-size:7.6px; margin-left:3px;">
+                        ${cr.isActiveSchedule ? `Aktif Yemleme (${cr.assignedGroup === 'ALL' ? 'Tüm Kümes' : cr.assignedGroup})` : 'Kayıtlı'}
+                      </span>
+                    </div>
+                    <div style="font-size:8.2px; color:var(--ios-subtext);">
+                      Kuş Başı ${cr.gramsPerBird || 36} gr/gün • ${(cr.items || []).length} tohum çeşidi
+                    </div>
+                  </div>
+                  <div style="display:flex; gap:4px; flex-shrink:0;">
+                    <button type="button" class="ios-btn ${cr.isActiveSchedule ? 'ios-btn-green' : 'ios-btn-outline'}" style="padding:3px 6px; font-size:8.2px; font-weight:800;" onclick="AvigenGenesisAI.toggleSavedRationActiveSchedule('${escapeHtml(cr.id)}')">
+                      ${cr.isActiveSchedule ? '✓ Yemlemede' : 'Plan Yap'}
+                    </button>
+                    <button type="button" class="ios-btn ios-btn-primary" style="padding:3px 6px; font-size:8.2px;" onclick="AvigenGenesisAI.loadSavedCustomRation('${escapeHtml(cr.id)}')">Düzenle</button>
+                    <button type="button" class="ios-btn ios-btn-danger" style="padding:3px 6px; font-size:8.2px;" onclick="AvigenGenesisAI.deleteSavedCustomRation('${escapeHtml(cr.id)}')">✕</button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : `
+            <div style="font-size:8.7px; color:var(--ios-subtext); margin-bottom:5px;">
+              Aşağıdan kendi yem ve suluk karışımınızı hazırlayıp <strong>"💾 Kaydet &amp; Yemleme Planıma Uygula"</strong> tuşuna bastığınızda hem buraya kaydedilir hem de Ana Sayfa günlük yemleme özetinize bağlanır.
+            </div>
+          `}
+
+          <!-- HIZLI ŞABLON DOLDURUCU -->
+          <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center;">
+            <span style="font-size:8.3px; font-weight:800; color:var(--ios-subtext);">Şablondan Doldur:</span>
+            <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.2px;" onclick="AvigenGenesisAI.applyPresetToDraftRation('race_balanced')">🏁 Yarış Dengeli</button>
+            <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.2px;" onclick="AvigenGenesisAI.applyPresetToDraftRation('race_long')">🏔️ Maraton Yağ</button>
+            <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.2px;" onclick="AvigenGenesisAI.applyPresetToDraftRation('breeding_chick')">🐣 Damızlık/Yavru</button>
+            <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.2px;" onclick="AvigenGenesisAI.applyPresetToDraftRation('moulting')">🪶 Tüy/Keratin</button>
+            <button type="button" class="ios-btn ios-btn-outline" style="padding:2px 6px; font-size:8.2px;" onclick="AvigenGenesisAI.applyPresetToDraftRation('winter_rest')">❄️ Kış Arpa/Diyet</button>
+          </div>
+        </div>
+
+        <!-- 1. RASYON KİMLİĞİ, HEDEF DÖNEM VE KENDİ YEMLEME PLANI AYARI -->
+        <div style="background:var(--ios-card-alt); border:1px solid var(--ios-border); border-radius:10px; padding:8px 9px; display:flex; flex-direction:column; gap:6px;">
+          <div style="font-size:10.3px; font-weight:900; color:#0052cc;">⚙️ 1. Rasyon Adı, Hedef Dönem &amp; Yemleme Ayarları</div>
+          <div style="display:grid; grid-template-columns:1.1fr 1.2fr; gap:5px;">
+            <div>
+              <label style="font-size:8.4px; font-weight:800; display:block;">Rasyon Adı</label>
+              <input type="text" id="crNameInput" class="ios-input" style="padding:5px 7px; font-size:10px; font-weight:800;" value="${escapeHtml(d.name || '')}" oninput="AvigenGenesisAI.onCustomRationLiveInput()" placeholder="Örn: Kendi Yarış Karışımım" />
+            </div>
+            <div>
+              <label style="font-size:8.4px; font-weight:800; display:block;">Teknik Analiz Hedef Kriteri</label>
+              <select id="crTargetGoal" class="ios-select" style="padding:5px 6px; font-size:9.6px; font-weight:800;" onchange="AvigenGenesisAI.onCustomRationLiveInput()">
+                ${Object.entries(this.CUSTOM_RATION_TARGETS).map(([k, v]) => `<option value="${k}" ${d.targetGoal === k ? 'selected' : ''}>${escapeHtml(v.label)}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:0.85fr 0.75fr 1.35fr; gap:5px;">
+            <div>
+              <label style="font-size:8.4px; font-weight:800; display:block;">Karışım Birimi</label>
+              <select id="crInputUnit" class="ios-select" style="padding:5px 6px; font-size:9.5px; font-weight:800;" onchange="AvigenGenesisAI.onCustomRationUnitChange(this.value)">
+                <option value="kg" ${d.inputUnit !== 'pct' ? 'selected' : ''}>⚖️ Kilo (kg)</option>
+                <option value="pct" ${d.inputUnit === 'pct' ? 'selected' : ''}>📊 Yüzde (%)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:8.4px; font-weight:800; display:block;">Kuş Başı (gr/gün)</label>
+              <input type="number" id="crGramsPerBird" class="ios-input" style="padding:5px 6px; font-size:10.5px; font-weight:900; color:#0052cc;" min="15" max="80" step="1" value="${d.gramsPerBird || 36}" oninput="AvigenGenesisAI.onCustomRationLiveInput()" />
+            </div>
+            <div>
+              <label style="font-size:8.4px; font-weight:800; display:block;">Öğün Dağılımı (Sabah / Akşam)</label>
+              <select id="crMealSplit" class="ios-select" style="padding:5px 6px; font-size:9.4px; font-weight:800;" onchange="AvigenGenesisAI.onCustomRationLiveInput()">
+                <option value="40_0_60" ${curSplit === '40_0_60' ? 'selected' : ''}>2 Öğün: %40 Sabah / %60 Akşam</option>
+                <option value="30_0_70" ${curSplit === '30_0_70' ? 'selected' : ''}>2 Öğün: %30 Sabah / %70 Akşam</option>
+                <option value="50_0_50" ${curSplit === '50_0_50' ? 'selected' : ''}>2 Öğün: %50 Sabah / %50 Akşam</option>
+                <option value="35_25_40" ${curSplit === '35_25_40' ? 'selected' : ''}>3 Öğün (Yavrulu): %35 Sab / %25 Öğle / %40 Akş</option>
+                <option value="0_0_100" ${curSplit === '0_0_100' ? 'selected' : ''}>Tek Öğün: %100 Akşamüstü</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1.1fr 1.3fr; gap:6px; align-items:end; background:var(--ios-card); border:1px solid var(--ios-border); border-radius:8px; padding:6px 7px;">
+            <div>
+              <label style="font-size:8.3px; font-weight:800; color:#047857; display:block;">📅 Kendi Yemleme Planıma Bağla</label>
+              <select id="crAssignedGroup" class="ios-select" style="padding:4px 6px; font-size:9.3px; font-weight:800;" onchange="AvigenGenesisAI.onCustomRationLiveInput()">
+                <option value="ALL" ${d.assignedGroup === 'ALL' ? 'selected' : ''}>🏠 Tüm Kümese Uygula</option>
+                <option value="RACER" ${d.assignedGroup === 'RACER' ? 'selected' : ''}>🏆 Yarış Kadrosuna Uygula</option>
+                <option value="BREEDER" ${d.assignedGroup === 'BREEDER' ? 'selected' : ''}>🥚 Damızlık Kadrosuna Uygula</option>
+                <option value="YOUNG" ${d.assignedGroup === 'YOUNG' ? 'selected' : ''}>🐥 Yavru Kümesine Uygula</option>
+                <option value="NONE" ${d.assignedGroup === 'NONE' ? 'selected' : ''}>⏸️ Takvime Bağlama (Sadece Kaydet)</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:8.2px; font-weight:800; color:var(--ios-subtext); display:block; margin-bottom:2px;">Uygulanacak Günler (Dokun Seç):</label>
+              <div style="display:flex; gap:2.5px; flex-wrap:wrap;">
+                ${dayLabels.map(dl => {
+                  const activeD = (d.assignedDays || []).includes(dl.d);
+                  return `<button type="button" class="ios-btn ${activeD ? 'ios-btn-green' : 'ios-btn-outline'}" style="padding:3px 5px; font-size:8px; font-weight:900; min-width:28px;" onclick="AvigenGenesisAI.toggleDraftScheduleDay(${dl.d})">${dl.t}</button>`;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. YEM & TOHUM KARIŞIMI MİKSERİ -->
+        <div style="background:var(--ios-card-alt); border:1.5px solid #0066ff; border-radius:10px; padding:8px 9px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
+            <span style="font-size:10.4px; font-weight:900; color:#0052cc;">🌾 2. Yem &amp; Tohum Karışımı (${d.inputUnit === 'pct' ? 'Yüzde %' : 'Kilo kg'} ve TL/kg)</span>
+            <span id="crMixTotalHeaderBadge" class="gene-badge gene-blue" style="font-size:8.3px;">
+              Toplam: ${tech.totalRawAmount} ${d.inputUnit === 'pct' ? '%' : 'kg'} → Otomatik %100 Normalize
+            </span>
+          </div>
+
+          <div style="display:flex; flex-direction:column; gap:4px; margin-bottom:7px;">
+            ${(d.items || []).map((it, idx) => {
+              const meta = this.getSeedMetaById(it.seedId);
+              if (!meta) return '';
+              const normSeed = tech.seeds.find(s => s.seedId === it.seedId);
+              const pctNow = normSeed ? normSeed.sharePct : 0;
+              return `
+                <div class="cr-seed-row" data-seed-id="${escapeHtml(it.seedId)}" style="display:grid; grid-template-columns:minmax(0,1.45fr) 64px 60px auto; gap:4px; align-items:center; background:var(--ios-card); border:1px solid var(--ios-border); border-left:3px solid ${meta.color || '#0066ff'}; border-radius:7px; padding:4px 6px;">
+                  <div style="min-width:0;">
+                    <div style="font-weight:900; font-size:9.3px; color:var(--ios-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                      ${meta.icon || '🌾'} ${escapeHtml(meta.name)}
+                    </div>
+                    <div class="cr-seed-submeta" style="font-size:7.8px; color:var(--ios-subtext);">
+                      Oran: <strong style="color:#6d28d9;">%${pctNow}</strong> • ${meta.kcal} kcal • %${meta.protein} Prot • %${meta.fat} Yağ
+                    </div>
+                  </div>
+                  <div>
+                    <label style="font-size:7.3px; font-weight:800; color:var(--ios-subtext); display:block;">${d.inputUnit === 'pct' ? 'Oran (%)' : 'Miktar (kg)'}</label>
+                    <input type="number" class="ios-input cr-seed-amt" data-idx="${idx}" min="0" step="0.25" value="${it.amount}" style="padding:3px 5px; font-size:10px; font-weight:900; color:#0052cc;" oninput="AvigenGenesisAI.onCustomRationLiveInput()" />
+                  </div>
+                  <div>
+                    <label style="font-size:7.3px; font-weight:800; color:var(--ios-subtext); display:block;">TL / kg</label>
+                    <input type="number" class="ios-input cr-seed-price" data-idx="${idx}" min="0" step="1" value="${it.priceTl ?? meta.defaultPriceTl ?? 30}" style="padding:3px 5px; font-size:9.6px; font-weight:800;" oninput="AvigenGenesisAI.onCustomRationLiveInput()" />
+                  </div>
+                  <button type="button" class="ios-btn ios-btn-danger" style="padding:4px 6px; font-size:8.5px; margin-top:10px;" onclick="AvigenGenesisAI.removeSeedFromDraftRation(${idx})" title="Karışımdan Çıkar">✕</button>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- LİSTEDEN TOHUM EKLEME + ÖZEL PELET/YEM TANIMLAMA -->
+          <div style="display:flex; gap:5px; align-items:center; margin-bottom:5px;">
+            <select id="crAddSeedSelect" class="ios-select" style="flex:1; padding:5px 6px; font-size:9.6px; font-weight:800;">
+              ${availableToAdd.length
+                ? availableToAdd.map(s => `<option value="${escapeHtml(s.id)}">${s.icon} ${escapeHtml(s.name)} (${s.kcal} kcal • %${s.protein} Prot • %${s.fat} Yağ)</option>`).join('')
+                : `<option value="">Tüm hazır tohumlar karışımda mevcut</option>`}
+            </select>
+            <button type="button" class="ios-btn ios-btn-primary" style="padding:5px 9px; font-size:9.3px; font-weight:900; flex-shrink:0;" onclick="AvigenGenesisAI.addSeedToDraftRation()">
+              + Tohum Ekle
+            </button>
+          </div>
+
+          <details style="background:var(--ios-card); border:1px dashed var(--ios-border); border-radius:7px; padding:5px 7px; font-size:8.8px;">
+            <summary style="cursor:pointer; font-weight:800; color:#5b21b6; outline:none;">
+              ➕ Listede Olmayan Özel Yem / Pelet / Karışım Tanımla (Kalori &amp; Protein Değerleriyle)
+            </summary>
+            <div style="margin-top:6px; display:flex; flex-direction:column; gap:5px;">
+              <div style="display:grid; grid-template-columns:1.5fr 0.8fr 0.8fr; gap:4px;">
+                <input type="text" id="crNewIngName" class="ios-input" style="padding:4px 6px; font-size:9.3px;" placeholder="Yem / Pelet Adı (Örn: Damızlık Peleti)" />
+                <input type="number" id="crNewIngKcal" class="ios-input" style="padding:4px 6px; font-size:9.3px;" placeholder="kcal/100g (345)" value="345" />
+                <input type="number" id="crNewIngPrice" class="ios-input" style="padding:4px 6px; font-size:9.3px;" placeholder="TL/kg (45)" value="45" />
+              </div>
+              <div style="display:grid; grid-template-columns:repeat(4, 1fr) auto; gap:4px; align-items:center;">
+                <input type="number" id="crNewIngCarb" class="ios-input" style="padding:4px 5px; font-size:9px;" placeholder="Karb % (55)" value="55" title="Karbonhidrat %" />
+                <input type="number" id="crNewIngProt" class="ios-input" style="padding:4px 5px; font-size:9px;" placeholder="Prot % (18)" value="18" title="Ham Protein %" />
+                <input type="number" id="crNewIngFat" class="ios-input" style="padding:4px 5px; font-size:9px;" placeholder="Yağ % (6)" value="6" title="Ham Yağ %" />
+                <input type="number" id="crNewIngFiber" class="ios-input" style="padding:4px 5px; font-size:9px;" placeholder="Lif % (5)" value="5" title="Ham Lif %" />
+                <button type="button" class="ios-btn ios-btn-purple" style="padding:5px 8px; font-size:8.8px; font-weight:900;" onclick="AvigenGenesisAI.addUserDefinedIngredient()">+ Ekle</button>
+              </div>
+            </div>
+          </details>
+        </div>
+
+        <!-- 3. SU / SULUK VE YEM ÜSTÜ RASYONU -->
+        <div style="background:var(--ios-card-alt); border:1.5px solid #059669; border-radius:10px; padding:8px 9px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
+            <span style="font-size:10.4px; font-weight:900; color:#047857;">💧 3. Su (Suluk) &amp; Yem Üstü Takviye Rasyonu</span>
+            <span class="gene-badge gene-green" style="font-size:8.2px;">pH • Ozmotik • Kalori Etkili</span>
+          </div>
+
+          <div style="display:grid; grid-template-columns:0.8fr 0.95fr 0.95fr 0.9fr; gap:5px; margin-bottom:6px;">
+            <div>
+              <label style="font-size:8px; font-weight:800; display:block;">Suluk Hacmi (Lt)</label>
+              <input type="number" id="crDrinkerLiters" class="ios-input" style="padding:4px 6px; font-size:10px; font-weight:900;" min="0.5" max="30" step="0.5" value="${wp.drinkerLiters || 3}" oninput="AvigenGenesisAI.onCustomRationLiveInput()" />
+            </div>
+            <div>
+              <label style="font-size:8px; font-weight:800; display:block;">Yem Üstü Yağ (ml/kg)</label>
+              <input type="number" id="crTopOilMl" class="ios-input" style="padding:4px 6px; font-size:10px; font-weight:800;" min="0" max="30" step="1" value="${wp.feedTopOilMlPerKg || 0}" oninput="AvigenGenesisAI.onCustomRationLiveInput()" />
+            </div>
+            <div>
+              <label style="font-size:8px; font-weight:800; display:block;">Maya/Toz (gr/kg yem)</label>
+              <input type="number" id="crTopPowderGr" class="ios-input" style="padding:4px 6px; font-size:10px; font-weight:800;" min="0" max="40" step="1" value="${wp.feedTopPowderGrPerKg || 0}" oninput="AvigenGenesisAI.onCustomRationLiveInput()" />
+            </div>
+            <div>
+              <label style="font-size:8px; font-weight:800; display:block;">Grit &amp; Mineral Taş</label>
+              <select id="crGritAvail" class="ios-select" style="padding:4px 5px; font-size:9.2px; font-weight:800;" onchange="AvigenGenesisAI.onCustomRationLiveInput()">
+                <option value="1" ${wp.gritAvailable !== false ? 'selected' : ''}>✅ Önlerinde Var</option>
+                <option value="0" ${wp.gritAvailable === false ? 'selected' : ''}>⚠️ Yok / Kapalı</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="font-size:8.4px; font-weight:800; color:#065f46; margin-bottom:4px;">Suluktaki Katkılar (Birden Fazla Seçerseniz Kimyasal Uyumluluğu Denetler):</div>
+          <div style="display:grid; grid-template-columns:1fr; gap:4px; margin-bottom:6px;">
+            ${this.CUSTOM_WATER_CATALOG.map(wc => {
+              const chosen = activeAddMap.get(wc.id);
+              const isChecked = Boolean(chosen);
+              const doseVal = chosen ? chosen.dosePerLiter : wc.defaultDose;
+              return `
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; background:var(--ios-card); border:1px solid ${isChecked ? '#10b981' : 'var(--ios-border)'}; border-radius:7px; padding:4px 7px;">
+                  <label style="display:flex; align-items:center; gap:6px; min-width:0; flex:1; cursor:pointer;">
+                    <input type="checkbox" ${isChecked ? 'checked' : ''} onchange="AvigenGenesisAI.toggleWaterAdditiveInDraft('${wc.id}', this.checked)" style="width:14px; height:14px; accent-color:#059669; flex-shrink:0;" />
+                    <span style="font-size:9px; font-weight:800; color:var(--ios-text); min-width:0;">
+                      ${wc.icon} ${escapeHtml(wc.name)}
+                      <span style="display:block; font-size:7.8px; font-weight:600; color:var(--ios-subtext);">${escapeHtml(wc.desc)}</span>
+                    </span>
+                  </label>
+                  ${wc.id !== 'pure_water' ? `
+                    <div style="display:flex; align-items:center; gap:3px; flex-shrink:0;">
+                      <input type="number" min="0" max="50" step="0.5" value="${doseVal}" ${!isChecked ? 'disabled' : ''} style="width:48px; padding:3px 4px; font-size:9.5px; font-weight:900; border:1px solid var(--ios-border); border-radius:5px; text-align:center;" oninput="AvigenGenesisAI.onWaterAdditiveDoseInput('${wc.id}', this.value)" />
+                      <span style="font-size:7.8px; font-weight:800; color:var(--ios-subtext);">${wc.unit}</span>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <input type="text" id="crCustomWaterNote" class="ios-input" style="padding:5px 7px; font-size:9.3px;" placeholder="Özel suluk veya yemleme uygulama notunuz (Örn: Sabah ılık suyla, akşam duru su)..." value="${escapeHtml(wp.customWaterNote || '')}" oninput="AvigenGenesisAI.onCustomRationLiveInput()" />
+        </div>
+
+        <!-- 4. CANLI TEKNİK BİYOKİMYASAL, KALORİ, AMİNOASİT & SU ANALİZ RAPORU -->
+        <div style="background:var(--ios-card-alt); border:2px solid #5b21b6; border-radius:11px; padding:8px 9px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:4px; margin-bottom:6px;">
+            <span style="font-size:10.8px; font-weight:900; color:#4c1d95;">🔬 4. Canlı Teknik Kalori, Besin &amp; Su Analiz Raporu</span>
+            <span class="gene-badge gene-purple" style="font-size:8px;">Anlık Biyokimya</span>
+          </div>
+          <div id="customRationLiveAnalysisBox">
+            ${this.renderCustomRationAnalysisCardHtml(tech, false)}
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr; gap:6px; margin-top:8px;">
+            <button type="button" class="ios-btn ios-btn-green" style="width:100%; padding:10px; font-size:11.2px; font-weight:900;" onclick="AvigenGenesisAI.saveDraftCustomRation(true)">
+              💾 Özel Rasyonu Kaydet &amp; Seçili Yemleme Planıma Uygula
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+  },
+
+  syncDraftFromBuilderDom() {
+    this.ensureDraftCustomRationInitialized();
+    const d = this.state.draftCustomRation;
+    const nameEl = document.getElementById('crNameInput');
+    const goalEl = document.getElementById('crTargetGoal');
+    const gramsEl = document.getElementById('crGramsPerBird');
+    const splitEl = document.getElementById('crMealSplit');
+    const grpEl = document.getElementById('crAssignedGroup');
+    const drkEl = document.getElementById('crDrinkerLiters');
+    const oilEl = document.getElementById('crTopOilMl');
+    const pwdEl = document.getElementById('crTopPowderGr');
+    const grtEl = document.getElementById('crGritAvail');
+    const wNoteEl = document.getElementById('crCustomWaterNote');
+
+    if (nameEl) d.name = nameEl.value;
+    if (goalEl) d.targetGoal = goalEl.value;
+    if (gramsEl) d.gramsPerBird = Math.max(15, Math.min(80, parseFloat(gramsEl.value) || 36));
+    if (splitEl && splitEl.value) {
+      const parts = splitEl.value.split('_').map(n => parseInt(n, 10) || 0);
+      d.morningRatioPct = parts[0] ?? 40;
+      d.noonRatioPct = parts[1] ?? 0;
+    }
+    if (grpEl) {
+      d.assignedGroup = grpEl.value;
+      d.isActiveSchedule = grpEl.value !== 'NONE';
+    }
+    if (!d.waterPlan) d.waterPlan = {};
+    if (drkEl) d.waterPlan.drinkerLiters = Math.max(0.5, parseFloat(drkEl.value) || 3);
+    if (oilEl) d.waterPlan.feedTopOilMlPerKg = Math.max(0, parseFloat(oilEl.value) || 0);
+    if (pwdEl) d.waterPlan.feedTopPowderGrPerKg = Math.max(0, parseFloat(pwdEl.value) || 0);
+    if (grtEl) d.waterPlan.gritAvailable = grtEl.value !== '0';
+    if (wNoteEl) d.waterPlan.customWaterNote = wNoteEl.value;
+
+    document.querySelectorAll('.cr-seed-amt').forEach(inp => {
+      const idx = parseInt(inp.getAttribute('data-idx'), 10);
+      if (!isNaN(idx) && d.items[idx]) {
+        d.items[idx].amount = Math.max(0, parseFloat(inp.value) || 0);
+      }
+    });
+    document.querySelectorAll('.cr-seed-price').forEach(inp => {
+      const idx = parseInt(inp.getAttribute('data-idx'), 10);
+      if (!isNaN(idx) && d.items[idx]) {
+        d.items[idx].priceTl = Math.max(0, parseFloat(inp.value) || 0);
+      }
+    });
+  },
+
+  onCustomRationLiveInput(scrollToReport = false) {
+    this.syncDraftFromBuilderDom();
+    this.saveState();
+    const d = this.state.draftCustomRation;
+    const birdCount = this.getEffectiveNutritionBirdCount(this.state.nutritionGroup, this.state.nutritionBirdCount);
+    const tech = this.analyzeCustomFeedAndWaterRation(d, birdCount);
+
+    // Klavye odağını bozmamak için yalnızca analiz kutusunu ve yüzde etiketlerini yerinde güncelle
+    const box = document.getElementById('customRationLiveAnalysisBox');
+    if (box) {
+      box.innerHTML = this.renderCustomRationAnalysisCardHtml(tech, false);
+      if (scrollToReport && typeof box.scrollIntoView === 'function') {
+        box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+    }
+    const hdr = document.getElementById('crMixTotalHeaderBadge');
+    if (hdr) {
+      hdr.textContent = `Toplam: ${tech.totalRawAmount} ${d.inputUnit === 'pct' ? '%' : 'kg'} → Otomatik %100 Normalize`;
+    }
+    document.querySelectorAll('.cr-seed-row').forEach(row => {
+      const sid = row.getAttribute('data-seed-id');
+      const meta = this.getSeedMetaById(sid);
+      const ns = tech.seeds.find(s => s.seedId === sid);
+      const sub = row.querySelector('.cr-seed-submeta');
+      if (sub && meta) {
+        sub.innerHTML = `Oran: <strong style="color:#6d28d9;">%${ns ? ns.sharePct : 0}</strong> • ${meta.kcal} kcal • %${meta.protein} Prot • %${meta.fat} Yağ`;
+      }
+    });
+  },
+
+  onCustomRationUnitChange(newUnit) {
+    this.syncDraftFromBuilderDom();
+    const d = this.state.draftCustomRation;
+    const prevUnit = d.inputUnit || 'kg';
+    if (prevUnit === newUnit) return;
+    const total = (d.items || []).reduce((acc, i) => acc + (parseFloat(i.amount) || 0), 0);
+    if (total > 0) {
+      if (newUnit === 'pct') {
+        d.items.forEach(i => { i.amount = Number(((i.amount / total) * 100).toFixed(1)); });
+      } else {
+        d.items.forEach(i => { i.amount = Number(((i.amount / total) * 25).toFixed(2)); });
+      }
+    }
+    d.inputUnit = newUnit;
+    this.saveState();
+    this.renderGenesisReportOnly();
+  },
+
+  toggleDraftScheduleDay(dayInt) {
+    this.syncDraftFromBuilderDom();
+    const d = this.state.draftCustomRation;
+    const cur = Array.isArray(d.assignedDays) ? d.assignedDays : [0, 1, 2, 3, 4, 5, 6];
+    if (cur.includes(dayInt)) {
+      d.assignedDays = cur.filter(x => x !== dayInt);
+    } else {
+      d.assignedDays = [...cur, dayInt];
+    }
+    this.saveState();
+    this.renderGenesisReportOnly();
+  },
+
+  addSeedToDraftRation() {
+    this.syncDraftFromBuilderDom();
+    const sel = document.getElementById('crAddSeedSelect');
+    const seedId = sel?.value;
+    if (!seedId) return;
+    const meta = this.getSeedMetaById(seedId);
+    if (!meta) return;
+    const d = this.state.draftCustomRation;
+    if (!d.items.some(i => i.seedId === seedId)) {
+      d.items.push({
+        seedId,
+        amount: d.inputUnit === 'pct' ? 5 : 1.5,
+        priceTl: meta.defaultPriceTl || 35
+      });
+    }
+    this.saveState();
+    this.renderGenesisReportOnly();
+  },
+
+  removeSeedFromDraftRation(idx) {
+    this.syncDraftFromBuilderDom();
+    const d = this.state.draftCustomRation;
+    if (Array.isArray(d.items) && idx >= 0 && idx < d.items.length) {
+      d.items.splice(idx, 1);
+      this.saveState();
+      this.renderGenesisReportOnly();
+    }
+  },
+
+  addUserDefinedIngredient() {
+    this.syncDraftFromBuilderDom();
+    const name = (document.getElementById('crNewIngName')?.value || '').trim();
+    if (!name) {
+      alert('⚠️ Lütfen eklemek istediğiniz özel yem veya peletin adını yazın.');
+      return;
+    }
+    const kcal = Math.max(100, Math.min(850, parseFloat(document.getElementById('crNewIngKcal')?.value) || 345));
+    const price = Math.max(0, parseFloat(document.getElementById('crNewIngPrice')?.value) || 45);
+    const carb = Math.max(0, Math.min(95, parseFloat(document.getElementById('crNewIngCarb')?.value) || 55));
+    const prot = Math.max(0, Math.min(65, parseFloat(document.getElementById('crNewIngProt')?.value) || 18));
+    const fat = Math.max(0, Math.min(75, parseFloat(document.getElementById('crNewIngFat')?.value) || 6));
+    const fiber = Math.max(0, Math.min(35, parseFloat(document.getElementById('crNewIngFiber')?.value) || 5));
+
+    const newId = 'user_seed_' + Date.now();
+    const newSeed = {
+      id: newId,
+      name,
+      icon: '🥣',
+      feedType: prot >= 19 ? 'legume' : (fat >= 18 ? 'oilSeed' : 'grain'),
+      kcal,
+      carb,
+      protein: prot,
+      fat,
+      fiber,
+      lysine: Number((prot * 0.048).toFixed(2)),
+      methionine: Number((prot * 0.026).toFixed(2)),
+      caMg: 95,
+      pMg: 360,
+      omega3: fat >= 12 ? 4 : 2,
+      digestPct: 88,
+      cropHours: 3.8,
+      defaultPriceTl: price,
+      color: '#7c3aed',
+      benefit: 'Kullanıcı tarafından tanımlanan özel yem / pelet bileşeni.'
+    };
+    if (!Array.isArray(this.state.customUserIngredients)) this.state.customUserIngredients = [];
+    this.state.customUserIngredients.push(newSeed);
+    this.state.draftCustomRation.items.push({
+      seedId: newId,
+      amount: this.state.draftCustomRation.inputUnit === 'pct' ? 10 : 2.5,
+      priceTl: price
+    });
+    this.saveState();
+    this.renderGenesisReportOnly();
+  },
+
+  toggleWaterAdditiveInDraft(addId, isChecked) {
+    this.syncDraftFromBuilderDom();
+    const wp = this.state.draftCustomRation.waterPlan;
+    if (!Array.isArray(wp.additives)) wp.additives = [];
+    if (isChecked) {
+      if (addId === 'pure_water') {
+        wp.additives = [{ id: 'pure_water', dosePerLiter: 0 }];
+      } else {
+        wp.additives = wp.additives.filter(a => a.id !== 'pure_water');
+        if (!wp.additives.some(a => a.id === addId)) {
+          const cat = this.CUSTOM_WATER_CATALOG.find(c => c.id === addId);
+          wp.additives.push({ id: addId, dosePerLiter: cat?.defaultDose || 2 });
+        }
+      }
+    } else {
+      wp.additives = wp.additives.filter(a => a.id !== addId);
+    }
+    this.saveState();
+    this.renderGenesisReportOnly();
+  },
+
+  onWaterAdditiveDoseInput(addId, rawVal) {
+    this.syncDraftFromBuilderDom();
+    const wp = this.state.draftCustomRation.waterPlan;
+    const found = (wp.additives || []).find(a => a.id === addId);
+    if (found) {
+      found.dosePerLiter = Math.max(0, parseFloat(rawVal) || 0);
+      this.onCustomRationLiveInput();
+    }
+  },
+
+  applyPresetToDraftRation(presetKey) {
+    this.syncDraftFromBuilderDom();
+    const d = this.state.draftCustomRation;
+    const isPct = d.inputUnit === 'pct';
+    const scale = (kg25Val) => isPct ? Number(((kg25Val / 25) * 100).toFixed(1)) : kg25Val;
+    const mk = (seedId, kg25) => {
+      const m = this.getSeedMetaById(seedId);
+      return { seedId, amount: scale(kg25), priceTl: m?.defaultPriceTl || 32 };
+    };
+
+    if (presetKey === 'race_long') {
+      d.name = 'Uzun Mesafe / Maraton Yağ Yükleme Rasyonum';
+      d.targetGoal = 'race_long';
+      d.gramsPerBird = 41;
+      d.items = [mk('corn_red', 7.5), mk('dari_white', 3), mk('oat_groats', 2.5), mk('safflower', 4), mk('sunflower_peeled', 3), mk('hemp', 2), mk('peanut_raw', 1.5), mk('pea_mix', 1.5)];
+      d.waterPlan.additives = [{ id: 'lcarnitine_esel', dosePerLiter: 2 }, { id: 'electrolyte', dosePerLiter: 2 }];
+      d.waterPlan.feedTopOilMlPerKg = 5;
+    } else if (presetKey === 'breeding_chick') {
+      d.name = 'Damızlık & Yavru Büyütme Yüksek Protein Rasyonum';
+      d.targetGoal = 'breeding_chick';
+      d.gramsPerBird = 48;
+      d.morningRatioPct = 35;
+      d.noonRatioPct = 25;
+      d.assignedGroup = 'BREEDER';
+      d.items = [mk('pea_mix', 5.5), mk('mung_bean', 3), mk('vetch_maple', 2.5), mk('corn_yellow', 5.5), mk('wheat', 3), mk('dari_white', 2.5), mk('safflower', 2), mk('hemp', 1)];
+      d.waterPlan.additives = [{ id: 'calcium_d3', dosePerLiter: 4 }, { id: 'amino_b_meth', dosePerLiter: 2 }];
+      d.waterPlan.feedTopPowderGrPerKg = 6;
+    } else if (presetKey === 'moulting') {
+      d.name = 'Tüy Dökümü (Keratin & Omega-3) Özel Rasyonum';
+      d.targetGoal = 'moulting';
+      d.gramsPerBird = 38;
+      d.items = [mk('corn_yellow', 5), mk('wheat', 3), mk('barley_hulled', 2.5), mk('pea_mix', 4.5), mk('mung_bean', 1.5), mk('flax_linseed', 3), mk('canola_rape', 2), mk('safflower', 2), mk('hemp', 1.5)];
+      d.waterPlan.additives = [{ id: 'amino_b_meth', dosePerLiter: 3 }];
+      d.waterPlan.feedTopOilMlPerKg = 4;
+      d.waterPlan.feedTopPowderGrPerKg = 5;
+    } else if (presetKey === 'winter_rest') {
+      d.name = 'Kış Dinlenme & İç Yağlanma Önleyici Rasyonum';
+      d.targetGoal = 'winter_rest';
+      d.gramsPerBird = 32;
+      d.items = [mk('barley_hulled', 10), mk('paddy_rice', 3.5), mk('wheat', 4.5), mk('corn_yellow', 3.5), mk('dari_white', 2), mk('safflower', 1.5)];
+      d.waterPlan.additives = [{ id: 'apple_vinegar', dosePerLiter: 5 }];
+      d.waterPlan.feedTopOilMlPerKg = 0;
+      d.waterPlan.feedTopPowderGrPerKg = 0;
+    } else {
+      d.name = 'Dengeli Yarış & Kondisyon Rasyonum';
+      d.targetGoal = 'race_balanced';
+      d.gramsPerBird = 36;
+      d.morningRatioPct = 40;
+      d.noonRatioPct = 0;
+      d.items = [mk('corn_yellow', 7), mk('dari_white', 4.5), mk('wheat', 3.5), mk('barley_hulled', 3), mk('pea_mix', 4), mk('safflower', 2), mk('hemp', 1)];
+      d.waterPlan.additives = [{ id: 'electrolyte', dosePerLiter: 2 }];
+      d.waterPlan.feedTopOilMlPerKg = 0;
+      d.waterPlan.feedTopPowderGrPerKg = 0;
+    }
+    this.saveState();
+    this.renderGenesisReportOnly();
+  },
+
+  startNewDraftCustomRation() {
+    this.state.draftCustomRation = this.createDefaultDraftCustomRation();
+    this.state.draftCustomRation.name = `Özel Rasyon #${(this.state.customRations?.length || 0) + 1}`;
+    this.saveState();
+    this.renderGenesisReportOnly();
+  },
+
+  saveDraftCustomRation(applyToSchedule = true) {
+    this.syncDraftFromBuilderDom();
+    const d = JSON.parse(JSON.stringify(this.state.draftCustomRation));
+    d.name = (d.name || '').trim() || `Özel Rasyon #${(this.state.customRations?.length || 0) + 1}`;
+    const totalAmt = (d.items || []).reduce((acc, i) => acc + (parseFloat(i.amount) || 0), 0);
+    if (totalAmt <= 0) {
+      alert('⚠️ Kaydetmeden önce karışıma miktarı 0\'dan büyük en az 1 tohum ekleyin.');
+      return;
+    }
+    if (!Array.isArray(this.state.customRations)) this.state.customRations = [];
+    if (!d.id) {
+      d.id = 'crat_' + Date.now() + '_' + Math.floor(Math.random() * 999);
+    }
+    if (applyToSchedule && d.assignedGroup !== 'NONE') {
+      d.isActiveSchedule = true;
+      // Aynı gruba ve aynı günlere atanmış önceki rasyonlarla çakışmaması için aynı gruptaki diğer rasyonların aktifliğini kapat
+      this.state.customRations.forEach(old => {
+        if (old.id !== d.id && old.assignedGroup === d.assignedGroup) {
+          const overlap = (old.assignedDays || []).some(day => (d.assignedDays || []).includes(day));
+          if (overlap) {
+            old.assignedDays = (old.assignedDays || []).filter(day => !(d.assignedDays || []).includes(day));
+            if (old.assignedDays.length === 0) old.isActiveSchedule = false;
+          }
+        }
+      });
+    }
+    const existingIdx = this.state.customRations.findIndex(r => r.id === d.id);
+    if (existingIdx >= 0) this.state.customRations[existingIdx] = d;
+    else this.state.customRations.unshift(d);
+
+    this.state.draftCustomRation = JSON.parse(JSON.stringify(d));
+    this.state.nutritionPhase = `custom_ration::${d.id}`;
+    this.saveState();
+    if (typeof saveMypedigreData === 'function') saveMypedigreData();
+    if (typeof renderHomeMorningBriefingCard === 'function') renderHomeMorningBriefingCard();
+    this.renderGenesisModuleUI();
+  },
+
+  loadSavedCustomRation(rationId) {
+    const found = (this.state.customRations || []).find(r => r.id === rationId);
+    if (!found) return;
+    this.state.draftCustomRation = JSON.parse(JSON.stringify(found));
+    this.state.nutritionSubMode = 'custom_builder';
+    this.saveState();
+    this.renderGenesisModuleUI();
+  },
+
+  toggleSavedRationActiveSchedule(rationId) {
+    const found = (this.state.customRations || []).find(r => r.id === rationId);
+    if (!found) return;
+    found.isActiveSchedule = !found.isActiveSchedule;
+    if (found.isActiveSchedule && (!found.assignedGroup || found.assignedGroup === 'NONE')) {
+      found.assignedGroup = 'ALL';
+    }
+    if (found.isActiveSchedule && (!Array.isArray(found.assignedDays) || found.assignedDays.length === 0)) {
+      found.assignedDays = [0, 1, 2, 3, 4, 5, 6];
+    }
+    this.saveState();
+    if (typeof renderHomeMorningBriefingCard === 'function') renderHomeMorningBriefingCard();
+    this.renderGenesisModuleUI();
+  },
+
+  deleteSavedCustomRation(rationId) {
+    const found = (this.state.customRations || []).find(r => r.id === rationId);
+    if (!found) return;
+    if (!confirm(`🗑️ "${found.name}" özel rasyonunu silmek istiyor musunuz?`)) return;
+    this.state.customRations = (this.state.customRations || []).filter(r => r.id !== rationId);
+    if (this.state.draftCustomRation?.id === rationId) {
+      this.state.draftCustomRation.id = '';
+    }
+    if (this.state.nutritionPhase === `custom_ration::${rationId}`) {
+      this.state.nutritionPhase = 'auto_today_smart';
+    }
+    this.saveState();
+    if (typeof renderHomeMorningBriefingCard === 'function') renderHomeMorningBriefingCard();
+    this.renderGenesisModuleUI();
   }
 };

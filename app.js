@@ -1828,6 +1828,28 @@ function renderHomeMorningBriefingCard() {
         : `<strong>Sulukta (${dayName} Takvimi):</strong> Klorsuz <strong>Saf İçme Suyu</strong> + Kümes önünde taze <strong>Grit ve Kırmızı Mineral Taşı</strong>.`);
   }
 
+  // 3B. EĞER KULLANICI KENDİ ÖZEL YEM & SU RASYONUNU BU GÜNE / GRUBA AKTİF OLARAK BAĞLADIYSA DOĞRUDAN KENDİ RASYONUNU GÖSTER
+  let matchedCustomRation = null;
+  let matchedCustomTech = null;
+  if (typeof AvigenGenesisAI !== 'undefined' && typeof AvigenGenesisAI.getActiveCustomRationForDay === 'function') {
+    matchedCustomRation = AvigenGenesisAI.getActiveCustomRationForDay(dayNum, homeFeedBriefingMode);
+    if (matchedCustomRation && typeof AvigenGenesisAI.analyzeCustomFeedAndWaterRation === 'function') {
+      const grpForCnt = matchedCustomRation.assignedGroup === 'RACER' ? racersCnt
+        : (matchedCustomRation.assignedGroup === 'BREEDER' ? breedersCnt
+          : (matchedCustomRation.assignedGroup === 'YOUNG' ? youngCnt : totalBirds));
+      matchedCustomTech = AvigenGenesisAI.analyzeCustomFeedAndWaterRation(matchedCustomRation, Math.max(1, grpForCnt || totalBirds || 1));
+    }
+  }
+  if (matchedCustomRation && matchedCustomTech) {
+    const ct = matchedCustomTech;
+    const top3SeedsStr = ct.seeds.slice(0, 5).map(s => `%${s.sharePct} ${s.name}`).join(' + ');
+    phaseTitle = `⭐ Özel Rasyon: ${matchedCustomRation.name} (${dayName})`;
+    phaseBadge = `⭐ ${matchedCustomRation.name.slice(0, 18)} (${ct.totalKcalPerBirdLabel} kcal)`;
+    calendarDayRequirementNote = `<strong>Kendi Özel Yemleme Planınız Aktif — ${escapeHtml(matchedCustomRation.name)} (${escapeHtml(ct.targetLabel)} • Uyum: ${ct.score}/100):</strong> %${ct.carbPct} Karbonhidrat, %${ct.protPct} Protein, %${ct.fatPct} Yağ, %${ct.fiberPct} Lif • Lizin ${ct.lysineMgPerBird} mg • Ca:P ${ct.caToPRatio}:1.`;
+    feedNote = `⭐ <strong>${escapeHtml(matchedCustomRation.name)}</strong> • <strong>Kuş Başı ${ct.gramsPerBird} gr/gün (${ct.totalKcalPerBirdLabel} kcal/kuş • ${ct.effKcalPer100g} kcal/100g)</strong> • ${ct.birdCount} Kuş Toplam <strong>${ct.totalDailyFeedGrams.toLocaleString('tr-TR')} gr</strong> (Sabah <strong>${ct.morningLoftGrams} gr</strong>${ct.noonPct > 0 ? ` / Öğle <strong>${ct.noonLoftGrams} gr</strong>` : ''} / Akşam <strong>${ct.eveningLoftGrams} gr</strong>) • Karışım: <strong>${escapeHtml(top3SeedsStr)}</strong>.`;
+    drinkNote = `<strong>Sulukta (${ct.drinkerLiters} Lt • ${escapeHtml(ct.waterPhLabel)}):</strong> <strong>${escapeHtml(ct.waterSummaryLine)}</strong>${ct.customWaterNote ? ' • ' + escapeHtml(ct.customWaterNote) : ''} • Günlük Su İhtiyacı: <strong>~${ct.waterMlPerBird} ml/kuş (${ct.totalLoftWaterLitersDay} Lt/kümes)</strong>.`;
+  }
+
   // Eğer kullanıcının Takviminde bugün için özel bir Aşı/İlaç/Yuva/Yarış görevi kayıtlıysa üst satırda doğrudan vurgula
   if (hasVaccineOrMed) {
     calendarDayRequirementNote = `📌 <strong>Takvimdeki Aktif Sağlık Görevi (${escapeHtml(hasVaccineOrMed.title)}):</strong> Aşı ve ilaç kürü günlerinde suluğa elma sirkesi veya klorlu su koyulmamalı; kür bitiminde 2 gün <strong>Probiyotik + Karaciğer Koruyucu</strong> verilmelidir.`;
@@ -1903,6 +1925,7 @@ function renderHomeMorningBriefingCard() {
           <button type="button" class="ios-btn ${homeFeedBriefingMode === 'BREEDING' ? 'ios-btn-primary' : 'ios-btn-outline'}" style="padding:3px 7px; font-size:8.5px; font-weight:800; flex-shrink:0;" onclick="setHomeFeedBriefingMode('BREEDING')">🪺 Eşleşme/Yavru (${breedersCnt + youngCnt})</button>
           <button type="button" class="ios-btn ${homeFeedBriefingMode === 'MOULTING' ? 'ios-btn-primary' : 'ios-btn-outline'}" style="padding:3px 7px; font-size:8.5px; font-weight:800; flex-shrink:0;" onclick="setHomeFeedBriefingMode('MOULTING')">🪶 Tüy Dönemi</button>
           <button type="button" class="ios-btn ${homeFeedBriefingMode === 'WINTER' ? 'ios-btn-primary' : 'ios-btn-outline'}" style="padding:3px 7px; font-size:8.5px; font-weight:800; flex-shrink:0;" onclick="setHomeFeedBriefingMode('WINTER')">❄️ Kış Dinlenme</button>
+          <button type="button" class="ios-btn ios-btn-purple" style="padding:3px 8px; font-size:8.5px; font-weight:900; flex-shrink:0;" onclick="openIosTab('breeding', document.querySelectorAll('.ios-tab-btn')[2]); if(typeof AvigenGenesisAI!=='undefined'){ AvigenGenesisAI.state.nutritionSubMode='custom_builder'; AvigenGenesisAI.switchGenesisMode('nutrition'); }">🛠️ Özel Yem &amp; Su Rasyonum</button>
         </div>
 
         <div style="display:grid; grid-template-columns:1fr; gap:5px; font-size:9.6px; line-height:1.38;">
@@ -7944,7 +7967,15 @@ function buildFullAvigenSnapshotPayload() {
       ? AvigenGenesisAI.getGeminiApiKey()
       : (localStorage.getItem('avigen_gemini_free_api_key_v1') || ''),
     race_tracking_events: typeof AvigenRaceTracker !== 'undefined' ? AvigenRaceTracker.events : [],
-    race_relational_db: typeof AvigenRaceTracker !== 'undefined' ? AvigenRaceTracker.db : null
+    race_relational_db: typeof AvigenRaceTracker !== 'undefined' ? AvigenRaceTracker.db : null,
+    genesis_custom_nutrition: typeof AvigenGenesisAI !== 'undefined' && AvigenGenesisAI.state ? {
+      customRations: AvigenGenesisAI.state.customRations || [],
+      customUserIngredients: AvigenGenesisAI.state.customUserIngredients || [],
+      draftCustomRation: AvigenGenesisAI.state.draftCustomRation || null,
+      feedPrices: AvigenGenesisAI.state.feedPrices || null,
+      nutritionGroup: AvigenGenesisAI.state.nutritionGroup || 'ALL',
+      nutritionPhase: AvigenGenesisAI.state.nutritionPhase || 'auto_today_smart'
+    } : null
   };
 }
 
@@ -7987,6 +8018,16 @@ function applyRestoredBackupDataObject(data) {
   if (Array.isArray(data.genesis_analysis_history) && typeof AvigenGenesisAI !== 'undefined') {
     AvigenGenesisAI.analysisHistory = data.genesis_analysis_history;
     AvigenGenesisAI.saveHistory();
+  }
+  if (data.genesis_custom_nutrition && typeof AvigenGenesisAI !== 'undefined' && AvigenGenesisAI.state) {
+    const gcn = data.genesis_custom_nutrition;
+    if (Array.isArray(gcn.customRations)) AvigenGenesisAI.state.customRations = gcn.customRations;
+    if (Array.isArray(gcn.customUserIngredients)) AvigenGenesisAI.state.customUserIngredients = gcn.customUserIngredients;
+    if (gcn.draftCustomRation) AvigenGenesisAI.state.draftCustomRation = gcn.draftCustomRation;
+    if (gcn.feedPrices) AvigenGenesisAI.state.feedPrices = { ...AvigenGenesisAI.state.feedPrices, ...gcn.feedPrices };
+    if (gcn.nutritionGroup) AvigenGenesisAI.state.nutritionGroup = gcn.nutritionGroup;
+    if (gcn.nutritionPhase) AvigenGenesisAI.state.nutritionPhase = gcn.nutritionPhase;
+    AvigenGenesisAI.saveState();
   }
   if (data.performance_config && typeof AvigenPerformanceEngine !== 'undefined') {
     AvigenPerformanceEngine.state.distanceLimits = {
@@ -15236,10 +15277,10 @@ const AvigenAutoUpdater = {
   OTA_BUNDLE_STORAGE_KEY: 'avigen_ota_live_bundle_v1',
 
   state: {
-    localVersion: '5.9.1',
-    localBuild: 591,
-    remoteVersion: '5.9.1',
-    remoteBuild: 591,
+    localVersion: '5.9.2',
+    localBuild: 592,
+    remoteVersion: '5.9.2',
+    remoteBuild: 592,
     remoteTitle: "AVIGEN v5.8.0 — Yetiştirici Verimlilik & Doğruluk Paketi: Otomatik Damızlık/Yarışçı/Yavru Kadro Tespiti, Tek Kuş İçin En İyi 5 Eş Seçici, Aktif Yuva Çakışma Rozeti, Pedigri Ata/Kardeş/Yavru Geçişi",
     remoteNotes: [
       "90 Gün (3 Ay) Ücretsiz Tam Sürüm (GENESIS AI) Deneme & Yeni Üyelik Modeli: İlk 90 gün tüm özellikler ücretsiz; 90 gün sonunda hiçbir veri silinmeden AVIGEN STANDART (399 TL/ay) veya AVIGEN GENESIS AI (899 TL/ay) paketleriyle devam imkânı",
